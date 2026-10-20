@@ -1,0 +1,7 @@
+*.o
+*.elf
+build/
+.vscode/
+__pycache__/
+*.csv
+5_ИИ-вибрация/датасеты/*
