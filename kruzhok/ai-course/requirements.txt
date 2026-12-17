@@ -1,0 +1,3 @@
+requests>=2.31
+# Только для облачных примеров (params.ask_cloud, fix_file.py):
+openai>=1.30
