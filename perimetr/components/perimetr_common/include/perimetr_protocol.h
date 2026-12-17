@@ -43,6 +43,11 @@ typedef enum {
     PERIMETR_MSG_PHOTO_END   = 6,
     PERIMETR_MSG_PHOTO_NACK  = 7,   /* Мозг -> Глаз: список потерянных кусков */
     PERIMETR_MSG_PHOTO_DONE  = 8,   /* Мозг принял фото целиком */
+    PERIMETR_MSG_FILE_BEGIN  = 30,  /* Глаз C3 -> Мозг: файл с SD ловушки */
+    PERIMETR_MSG_FILE_CHUNK  = 31,
+    PERIMETR_MSG_FILE_END    = 32,
+    PERIMETR_MSG_FILE_NACK   = 33,  /* Мозг -> Глаз: потерянные куски файла */
+    PERIMETR_MSG_FILE_DONE   = 34,  /* Мозг принял файл, CRC сошёлся */
 } perimetr_msg_type_t;
 
 typedef enum {
@@ -140,3 +145,35 @@ uint16_t perimetr_crc16(const uint8_t *data, size_t len);
 uint32_t perimetr_crc32(const uint8_t *data, size_t len);
 
 const char *perimetr_device_type_name(uint8_t device_type);
+
+/* Передача файла с SD фотоловушки (Глаз на C3).
+ * Видео может быть мегабайтами, поэтому индексы кусков 32-битные,
+ * а Мозг пишет файл потоково в FAT, не держа его целиком в памяти. */
+#define PERIMETR_FILE_NAME_MAX 48
+typedef struct __attribute__((packed)) {
+    uint16_t file_id;
+    uint32_t total_size;
+    uint32_t total_chunks;
+    uint16_t chunk_size;
+    uint32_t crc32;
+    uint8_t  kind;        /* 0 = фото, 1 = видео, 2 = прочее */
+    char     name[PERIMETR_FILE_NAME_MAX];
+} perimetr_file_begin_t;
+
+typedef struct __attribute__((packed)) {
+    uint16_t file_id;
+    uint32_t chunk_index;
+    uint8_t  data[PERIMETR_PHOTO_CHUNK];
+} perimetr_file_chunk_t;
+
+typedef struct __attribute__((packed)) {
+    uint16_t file_id;
+    uint32_t total_chunks;
+} perimetr_file_end_t;
+
+#define PERIMETR_FILE_NACK_MAX 16
+typedef struct __attribute__((packed)) {
+    uint16_t file_id;
+    uint32_t missing_count;
+    uint32_t missing[PERIMETR_FILE_NACK_MAX];
+} perimetr_file_nack_t;

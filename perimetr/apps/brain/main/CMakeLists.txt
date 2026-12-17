@@ -4,6 +4,7 @@ idf_component_register(
         "panel.c"
         "registry.c"
         "photo_rx.c"
+        "file_rx.c"
         "telegram.c"
         "web_status.c"
     INCLUDE_DIRS "."

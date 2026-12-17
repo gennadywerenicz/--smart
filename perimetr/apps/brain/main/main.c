@@ -28,6 +28,7 @@
 #include "nvs_flash.h"
 #include "panel.h"
 #include "perimetr_espnow.h"
+#include "file_rx.h"
 #include "photo_rx.h"
 #include "registry.h"
 #include "sdkconfig.h"
@@ -325,6 +326,61 @@ static void handle_packet(const perimetr_rx_item_t *item)
                                  PERIMETR_BRAIN_ID, node->id, s_seq++,
                                  &done, sizeof(done));
             handle_photo_complete();
+        }
+        break;
+    }
+
+    case PERIMETR_MSG_FILE_BEGIN:
+        if (pkt->payload_len >= sizeof(perimetr_file_begin_t)) {
+            file_rx_begin(node->id,
+                          (const perimetr_file_begin_t *)pkt->payload);
+        }
+        break;
+
+    case PERIMETR_MSG_FILE_CHUNK:
+        file_rx_chunk((const perimetr_file_chunk_t *)pkt->payload,
+                      pkt->payload_len);
+        break;
+
+    case PERIMETR_MSG_FILE_END: {
+        perimetr_file_nack_t nack;
+        int missing = file_rx_finish(&nack);
+        if (missing > 0) {
+            perimetr_espnow_send(item->mac, PERIMETR_MSG_FILE_NACK,
+                                 PERIMETR_BRAIN_ID, node->id, s_seq++,
+                                 &nack, sizeof(nack));
+        } else if (missing == 0) {
+            perimetr_file_end_t done = {
+                .file_id = nack.file_id,
+                .total_chunks = 0,
+            };
+            perimetr_espnow_send(item->mac, PERIMETR_MSG_FILE_DONE,
+                                 PERIMETR_BRAIN_ID, node->id, s_seq++,
+                                 &done, sizeof(done));
+            /* Фото с ловушки сразу в Telegram, видео остаётся в FAT:
+             * видео по ESP-NOW и так шло долго, в Telegram его место
+             * владелец заберёт с Мозга сам. */
+            if (file_rx_is_photo() && telegram_enabled() && s_wifi_connected) {
+                FILE *f = fopen(file_rx_path(), "rb");
+                if (f != NULL) {
+                    fseek(f, 0, SEEK_END);
+                    long size = ftell(f);
+                    fseek(f, 0, SEEK_SET);
+                    if (size > 0 && size < 2 * 1024 * 1024) {
+                        uint8_t *jpeg = malloc(size);
+                        if (jpeg != NULL &&
+                            fread(jpeg, 1, size, f) == (size_t)size) {
+                            char caption[64];
+                            snprintf(caption, sizeof(caption),
+                                     "ПЕРИМЕТР: Глаз %u", file_rx_eye_id());
+                            telegram_send_photo(jpeg, size, caption);
+                        }
+                        free(jpeg);
+                    }
+                    fclose(f);
+                }
+            }
+            file_rx_reset();
         }
         break;
     }

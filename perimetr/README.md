@@ -18,7 +18,8 @@
 | Блок | Железо | Что делает |
 |---|---|---|
 | Чемодан-Мозг | ESP32-S3 N16R8, панель на PCF8574, сирена | охрана, привязка, фото, Telegram, веб-статус |
-| Глаз | ESP32-S3 с PSRAM + камера OV2640/OV5640 | PIR, тампер, JPEG напрямую в PSRAM, фото кусками по ESP-NOW, глубокий сон |
+| Глаз (основной) | ESP32-C3 + дешёвая фотоловушка | PIR будит C3, тревога Мозгу сразу, после тишины C3 забирает SD и передаёт новые фото/видео кусками |
+| Глаз (вариант) | ESP32-S3 с PSRAM + камера OV2640/OV5640 | своя камера, JPEG напрямую в PSRAM, без SD |
 | Узел | ESP32-C3, ULN2003 + реле | ворота, насос, ТЭН, свет, датчики: 5 входов / 5 выходов |
 
 Всего до 32 блоков. Новый блок добавляется кнопкой привязки, без MAC вручную.
@@ -29,7 +30,8 @@
 perimetr/
 ├── apps/
 │   ├── brain/          Чемодан-Мозг, ESP32-S3
-│   ├── eye/            Глаз, ESP32-S3
+│   ├── eye_c3/         Глаз основной, ESP32-C3 + фотоловушка
+│   ├── eye/            Глаз вариант, ESP32-S3 с камерой в PSRAM
 │   └── node/           Узел, ESP32-C3
 ├── components/
 │   └── perimetr_common/ протокол и транспорт ESP-NOW, общие для всех
@@ -48,6 +50,7 @@ perimetr/
 . ~/esp/esp-idf/export.sh
 
 cd apps/brain && idf.py set-target esp32s3 && idf.py build
+cd ../eye_c3  && idf.py set-target esp32c3 && idf.py build
 cd ../eye     && idf.py set-target esp32s3 && idf.py build
 cd ../node    && idf.py set-target esp32c3 && idf.py build
 ```
