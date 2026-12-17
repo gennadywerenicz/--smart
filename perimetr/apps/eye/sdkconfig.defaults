@@ -1,0 +1,5 @@
+CONFIG_IDF_TARGET="esp32s3"
+# Глаз на ESP32-S3: запас по RAM/скорости для фото и SD.
+# Flash 4 МБ - безопасный минимум, подними под свою плату.
+CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
+CONFIG_LOG_DEFAULT_LEVEL_INFO=y

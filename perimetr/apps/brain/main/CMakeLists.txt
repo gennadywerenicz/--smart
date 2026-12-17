@@ -1,0 +1,24 @@
+idf_component_register(
+    SRCS
+        "main.c"
+        "panel.c"
+        "registry.c"
+        "photo_rx.c"
+        "telegram.c"
+        "web_status.c"
+    INCLUDE_DIRS "."
+    REQUIRES
+        driver
+        esp_event
+        esp_http_client
+        esp_http_server
+        esp_netif
+        esp_timer
+        esp_wifi
+        fatfs
+        freertos
+        mbedtls
+        nvs_flash
+        perimetr_common
+        wear_levelling
+)
