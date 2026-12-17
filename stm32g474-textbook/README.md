@@ -4,7 +4,12 @@
 Общий учебник для любого уровня: от первого рабочего устройства до
 трёхфазного привода. Без Arduino: HAL, LL и регистры через CMSIS-имена.
 Модуль 07 — Edge AI рядом с устройством: обучение без утечки, единый
-интерфейс моделей и безопасный отказ.
+интерфейс моделей и безопасный отказ. Модуль 08 — обобщённый следящий
+привод: серво на регистрах, протокол с CRC, Калман и PID. Модуль 09 —
+обработка изображений без ИИ: трекинг цветного пятна на верхнем уровне
+и на самом G474. Модуль 10 — bootloader и OTA: слоты A/B, две копии
+bootinfo, pending/mark-valid и откат на Nucleo без внешней Flash,
+OTA по воздуху через ESP32-S3 шлюз.
 
 ## Дерево
 
@@ -33,6 +38,15 @@ stm32g474-textbook/
     README.md
     examples/                Python: интерфейс, vision, audio TFLite,
                              слой решения, главный цикл, тесты
+  08-tracking-drive/         следящий привод: G474 серво, UART seq+CRC,
+    README.md                watchdog/fail-safe, Калман, PID
+    examples/                C на регистрах + Python верхнего уровня, тесты
+  09-image-tracking-no-ai/   изображения без ИИ: трекинг пятна HSV/OpenCV
+    README.md                и C на G474, камера без DCMI, калибровка
+    examples/                Python OpenCV + C трекер пятна, тесты
+  10-bootloader-ota/         bootloader/OTA: A/B, bootinfo, откат, UART
+    README.md                DBANK, mark-valid, подпись против CRC
+    examples/                C логика+HAL скелеты, linker scripts, тесты
 ```
 
 ## Маршруты
@@ -54,6 +68,24 @@ stm32g474-textbook/
 моделях (`examples/test_edge_ai.py`), потом свой детектор за тем же
 контрактом. Опасность считает слой решения, а не модель по score.
 
+**Следящий привод.** `08-tracking-drive` после `02-timers` и
+`03-interrupts`: сначала G474 часть (TIM2 PWM, UART протокол seq+CRC,
+slew-rate, watchdog), затем верхний уровень (Калман по пеленгу с
+предсказанием на задержку, PID в градусах), тесты
+`examples/test_tracking_drive.py` и сквозной пример с цифрами.
+
+**Изображения без ИИ.** `09-image-tracking-no-ai` после
+`08-tracking-drive`: сначала HSV/OpenCV на верхнем уровне, затем тот же
+алгоритм на G474 (компоненты, ворота, гистерезис), захват камеры без
+DCMI и калибровка порогов. Центр пятна отсюда идёт в Калман/PID
+модуля 08.
+
+**Bootloader и OTA.** `10-bootloader-ota` после `00-start` и
+`03-interrupts`: сначала карта Flash и DBANK, затем чистая логика
+bootinfo и её тесты, прыжок bootloader, приём образа кусками по UART,
+специально сломанный pending с откатом и OTA по воздуху через
+ESP32-S3 шлюз (подпись проверяет G474). Основная часть — G474 Nucleo.
+
 ## Модули и код
 
 | Модуль | Что внутри | Код |
@@ -66,6 +98,9 @@ stm32g474-textbook/
 | 05-scope | Границы учебного осциллографа на ADC | в `01-adc` уровень 5 |
 | 06-projects | ТЗ-1…ТЗ-10 отдельным тренировочным проектом | по ТЗ |
 | 07-edge-ai | Данные без утечки, метрики, калибровка, квантование, контракт наблюдений, безопасный отказ | `07-edge-ai/examples/` |
+| 08-tracking-drive | Серво PWM на регистрах, UART seq+CRC, watchdog/fail-safe, Калман по пеленгу, PID в градусах | `08-tracking-drive/examples/` |
+| 09-image-tracking-no-ai | Трекинг пятна без ИИ: HSV-маска, компоненты, ворота, гистерезис; C на G474, камера OV7670+FIFO без DCMI | `09-image-tracking-no-ai/examples/` |
+| 10-bootloader-ota | Bootloader/OTA A/B: DBANK и карта Flash, две копии bootinfo, pending/mark-valid, откат, приём по UART, OTA по воздуху ESP32-S3 шлюзом, антиоткат и подпись | `10-bootloader-ota/examples/` |
 
 Примеры — образцы фрагментов, не готовые прошивки: пины, AF, схема платы и
 безопасные состояния задаются проектом. Синтаксис проверен с заглушками LL,

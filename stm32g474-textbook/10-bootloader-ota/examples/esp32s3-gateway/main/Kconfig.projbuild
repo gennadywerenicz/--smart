@@ -1,0 +1,43 @@
+menu "OTA gateway for G474"
+
+    config OTA_GW_WIFI_SSID
+        string "Wi-Fi SSID (empty = take from NVS ota_gw/ssid)"
+        default ""
+
+    config OTA_GW_WIFI_PASS
+        string "Wi-Fi password (empty = take from NVS; sdkconfig holds secrets, do not commit)"
+        default ""
+
+    config OTA_GW_IMAGE_URL
+        string "Image URL, https://... (empty = take from NVS ota_gw/url)"
+        default ""
+
+    config OTA_GW_ALLOW_HTTP
+        bool "Allow plain HTTP (bench only, image still must be signed for G474)"
+        default n
+
+    config OTA_GW_IMAGE_SIZE
+        int "Expected image size in bytes (0 = take from NVS ota_gw/size)"
+        default 0
+
+    config OTA_GW_IMAGE_CRC32
+        int "Expected image CRC32 as signed decimal (0 = take from NVS ota_gw/crc32)"
+        default 0
+
+    config OTA_GW_IMAGE_VERSION
+        int "Image version, monotonic (0 = take from NVS ota_gw/version)"
+        default 0
+
+    config OTA_GW_UART_TX_GPIO
+        int "UART TX GPIO to G474 RX (not strapping, not USB 19/20, not flash/PSRAM)"
+        default 17
+
+    config OTA_GW_UART_RX_GPIO
+        int "UART RX GPIO from G474 TX"
+        default 18
+
+    config OTA_GW_UART_BAUD
+        int "UART baud to G474"
+        default 115200
+
+endmenu
