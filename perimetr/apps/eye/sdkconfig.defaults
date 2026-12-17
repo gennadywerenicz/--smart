@@ -1,5 +1,8 @@
 CONFIG_IDF_TARGET="esp32s3"
-# Глаз на ESP32-S3: запас по RAM/скорости для фото и SD.
-# Flash 4 МБ - безопасный минимум, подними под свою плату.
-CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
+# Глаз: ESP32-S3 с PSRAM (например N16R8). Камера пишет JPEG
+# напрямую в frame buffer в PSRAM, SD-карты в Глазе нет.
+CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_MODE_OCT=y
+CONFIG_SPIRAM_SPEED_80M=y
 CONFIG_LOG_DEFAULT_LEVEL_INFO=y

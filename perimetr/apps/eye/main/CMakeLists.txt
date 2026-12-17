@@ -1,7 +1,7 @@
 idf_component_register(
     SRCS
         "main.c"
-        "sd_photo.c"
+        "camera_photo.c"
     INCLUDE_DIRS "."
     REQUIRES
         driver
@@ -10,9 +10,7 @@ idf_component_register(
         esp_netif
         esp_timer
         esp_wifi
-        fatfs
         freertos
         nvs_flash
         perimetr_common
-        sdmmc
 )

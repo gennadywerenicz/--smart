@@ -2,14 +2,15 @@
  * ПЕРИМЕТР: Глаз (ESP32-S3 + фотоловушка).
  *
  * Глаз почти всегда спит. Просыпается от PIR, тампера или раз в 6 часов,
- * докладывает Мозгу, при триггере забирает фото с SD ловушки и шлёт его
- * кусками с дозапросом потерянных, потом снова спит.
+ * докладывает Мозгу, при триггере фотографирует своей камерой
+ * OV2640/OV5640 напрямую в PSRAM и шлёт JPEG кусками с дозапросом
+ * потерянных, потом снова спит. SD-карты и чужой фотоловушки нет:
+ * чужая ловушка в нашу PSRAM писать не умеет, а делить её SD было
+ * главным риском проекта.
  *
- * Почему S3, а не C3, как в исходном примере: дело не в том, что C3
- * "поперхнётся кусками" - куски маленькие. Дело в запасе RAM под буфер
- * фото, скорости SD/SPI и USB для отладки. Платишь за это потреблением
- * в активном режиме и ценой модуля; в глубоком сне разница мала,
- * если плата без лишних потребителей на 3.3V.
+ * Почему S3, а не C3: PSRAM под frame buffer камеры, DVP-интерфейс
+ * сенсора и USB для отладки. Платишь потреблением в активном режиме
+ * и ценой модуля; в глубоком сне решает плата, а не чип.
  */
 
 #include <stdlib.h>
@@ -31,7 +32,7 @@
 #include "nvs.h"
 #include "nvs_flash.h"
 #include "perimetr_espnow.h"
-#include "sd_photo.h"
+#include "camera_photo.h"
 #include "sdkconfig.h"
 
 static const char *TAG = "eye";
@@ -315,9 +316,7 @@ void app_main(void)
 
     const gpio_config_t out_cfg = {
         .pin_bit_mask = (1ULL << EYE_LED_GPIO) |
-                        (1ULL << EYE_TRAP_POWER_GPIO) |
-                        (1ULL << EYE_SD_POWER_GPIO) |
-                        (1ULL << EYE_SD_BUS_EN_GPIO),
+                        (1ULL << EYE_IR_LED_GPIO),
         .mode = GPIO_MODE_OUTPUT,
         .pull_up_en = GPIO_PULLUP_DISABLE,
         .pull_down_en = GPIO_PULLDOWN_DISABLE,
@@ -325,9 +324,7 @@ void app_main(void)
     };
     ESP_ERROR_CHECK(gpio_config(&out_cfg));
     gpio_set_level(EYE_LED_GPIO, 1);
-    gpio_set_level(EYE_TRAP_POWER_GPIO, 1);   /* ловушка включена */
-    gpio_set_level(EYE_SD_POWER_GPIO, 0);     /* SD питается от ловушки */
-    gpio_set_level(EYE_SD_BUS_EN_GPIO, 0);    /* SPI-линии отключены от Глаза */
+    gpio_set_level(EYE_IR_LED_GPIO, 0);       /* ИК-подсветка выключена */
 
     const gpio_config_t in_cfg = {
         .pin_bit_mask = (1ULL << EYE_PIR_GPIO) |
@@ -388,16 +385,16 @@ void app_main(void)
     }
 
     /* Триггер/вскрытие: сначала доклад Мозгу, потом фото.
-     * Сирена не должна ждать, пока мы возимся с SD. */
+     * Сирена не должна ждать, пока сенсор прогреется. */
     vTaskDelay(pdMS_TO_TICKS(200));
-    uint8_t *jpeg = NULL;
+    const uint8_t *jpeg = NULL;
     size_t jpeg_len = 0;
-    err = sd_photo_read_latest(&jpeg, &jpeg_len);
+    err = camera_photo_capture(&jpeg, &jpeg_len);
     if (err == ESP_OK) {
-        ESP_LOGI(TAG, "Фото с SD: %u байт, отправляю Мозгу",
+        ESP_LOGI(TAG, "Фото в PSRAM: %u байт, отправляю Мозгу кусками",
                  (unsigned)jpeg_len);
         send_photo(jpeg, jpeg_len);
-        free(jpeg);
+        camera_photo_release();
     } else {
         ESP_LOGW(TAG, "Фото получить не удалось: %s", esp_err_to_name(err));
     }
