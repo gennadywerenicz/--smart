@@ -18,6 +18,12 @@ stm32g474-textbook/
   README.md                  эта карта
   00-start/                  метод: алгоритм, словарь, чек-листы
     ALGORITM-G474.md
+    elektronshik/            маршрут электронщика: мотор+АВР, шпаргалка, расчёты
+      README.md              индекс раздела
+      01-marshrut-motor-avr.md
+      02-shpargalka-g474.md
+      03-raschety.md
+      examples/              калькулятор расчётов и тесты
   01-adc/                    ADC: от первого замера до dual и осциллографа
     ADC-G474.md
     examples/adc_g474_example.c
@@ -29,6 +35,8 @@ stm32g474-textbook/
     examples/interrupts_g474_example.c
   04-motors-380v/            трёхфазный привод 380/400 В, HRTIM, DMA burst, защиты
     INVERTER-380V-G474.md
+    foc-avto/                FOC для авто, мотор с разборки: индекс, fail-safe,
+                             математика+код, автоидентификация, ограничения/тесты
     examples/inverter_timers_advanced_example.c
   05-scope/                  учебный осциллограф на ADC: границы и схема
     README.md
@@ -50,6 +58,10 @@ stm32g474-textbook/
 ```
 
 ## Маршруты
+
+**Электронщик с базовой Си.** `00-start/ALGORITM-G474.md` как метод, затем
+`00-start/elektronshik/` по файлам: маршрут мотор+АВР, шпаргалка G474,
+расчёты с тестами. Дальше модули по задаче, без дублирования алгоритма.
 
 **Новичок.** `00-start` целиком по шагам со сквозным примером ТЗ-1, затем
 `01-adc` уровень 1, `02-timers` уровень 1–2, `03-interrupts` уровни 1–2.
@@ -90,11 +102,11 @@ ESP32-S3 шлюз (подпись проверяет G474). Основная ч�
 
 | Модуль | Что внутри | Код |
 |---|---|---|
-| 00-start | Метод разработки, словарь, сквозной пример, чек-листы | — |
+| 00-start | Метод разработки, словарь, сквозной пример, чек-листы; маршрут электронщика мотор+АВР, шпаргалка и расчёты отдельными файлами | `00-start/elektronshik/examples/` |
 | 01-adc | Опора, калибровка, sampling, DMA, dual, scope | `01-adc/examples/` |
 | 02-timers | PSC/ARR, TRGO, ШИМ, энкодер, захват, моторы НН | `02-timers/examples/` |
 | 03-interrupts | EXTI, флаги, ORE, NVIC, FreeRTOS, HardFault | `03-interrupts/examples/` |
-| 04-motors-380v | VFD против своего инвертора, шина, ключи, HRTIM, защиты | `04-motors-380v/examples/` |
+| 04-motors-380v | VFD против своего инвертора, шина, ключи, HRTIM, защиты; подраздел foc-avto: fail-safe, FOC-математика, автоидентификация мотора с разборки | `04-motors-380v/examples/`, `04-motors-380v/foc-avto/examples/` |
 | 05-scope | Границы учебного осциллографа на ADC | в `01-adc` уровень 5 |
 | 06-projects | ТЗ-1…ТЗ-10 отдельным тренировочным проектом | по ТЗ |
 | 07-edge-ai | Данные без утечки, метрики, калибровка, квантование, контракт наблюдений, безопасный отказ | `07-edge-ai/examples/` |
