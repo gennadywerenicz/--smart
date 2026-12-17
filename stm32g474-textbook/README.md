@@ -62,7 +62,9 @@ stm32g474-textbook/
     02-esp32s3-psram.md      SRAM/кэш, heap_caps, стеки задач, DMA
     03-stm32-linker.md       секции, CCM, линкер, внешняя память
     04-avtomobilnye-ecu.md   MISRA, AUTOSAR, ECC, lockstep, NVRAM
-    examples/                статический пул блоков и host-тесты
+    05-ukazateli-struktury.md указатели, padding, список, кольцо PSRAM
+    06-shiny-adresnoe-prostranstvo-g474.md I/D/S-bus, BusMatrix, AHB/APB
+    examples/                пул, указатели/список, карта адресов, тесты
 ```
 
 ## Маршруты
@@ -108,8 +110,9 @@ ESP32-S3 шлюз (подпись проверяет G474). Основная ч�
 
 **Память.** `11-pamyat` отдельным уроком после `00-start`: цель и
 маршрут чтения в README модуля, затем основы стека/кучи, ESP32-S3 и
-PSRAM, STM32 и линкер, автомобильные ЭБУ, примеры пула с тестами,
-контрольные вопросы и задания. Читать до больших буферов, DMA и OTA.
+PSRAM, STM32 и линкер, автомобильные ЭБУ, указатели/структуры,
+шины и адресное пространство G474, примеры с тестами, контрольные
+вопросы и задания. Читать до больших буферов, DMA и OTA.
 
 ## Модули и код
 
@@ -126,7 +129,7 @@ PSRAM, STM32 и линкер, автомобильные ЭБУ, примеры 
 | 08-tracking-drive | Серво PWM на регистрах, UART seq+CRC, watchdog/fail-safe, Калман по пеленгу, PID в градусах | `08-tracking-drive/examples/` |
 | 09-image-tracking-no-ai | Трекинг пятна без ИИ: HSV-маска, компоненты, ворота, гистерезис; C на G474, камера OV7670+FIFO без DCMI | `09-image-tracking-no-ai/examples/` |
 | 10-bootloader-ota | Bootloader/OTA A/B: DBANK и карта Flash, две копии bootinfo, pending/mark-valid, откат, приём по UART, OTA по воздуху ESP32-S3 шлюзом, антиоткат и подпись | `10-bootloader-ota/examples/` |
-| 11-pamyat | Память отдельно: стек/куча/статика, malloc/new/delete, утечки и фрагментация, ESP32-S3 SRAM/кэш/PSRAM и heap_caps, STM32 секции/CCM/линкер, автомобильные ЭБУ MISRA/AUTOSAR | `11-pamyat/examples/` |
+| 11-pamyat | Память отдельно: стек/куча/статика, malloc/new/delete, утечки и фрагментация, ESP32-S3 SRAM/кэш/PSRAM и heap_caps, STM32 секции/CCM/линкер, автомобильные ЭБУ MISRA/AUTOSAR, указатели/структуры/padding/список, статическое кольцо PSRAM, I/D/S-bus, BusMatrix и AHB/APB G474 | `11-pamyat/examples/` |
 
 Примеры — образцы фрагментов, не готовые прошивки: пины, AF, схема платы и
 безопасные состояния задаются проектом. Синтаксис проверен с заглушками LL,

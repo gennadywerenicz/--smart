@@ -13,17 +13,30 @@
   константное время, защита от double free и чужих указателей.
 - [`test_memory_pool.c`](test_memory_pool.c) — host-тесты пула и
   статического кольцевого буфера без `malloc`.
+- [`pointers_structs.h`](pointers_structs.h) и
+  [`pointers_structs.c`](pointers_structs.c) — структура-вагон и обход
+  связного списка с ограничением шагов.
+- [`g474_bus_map.h`](g474_bus_map.h) и
+  [`g474_bus_map.c`](g474_bus_map.c) — учебный классификатор областей
+  адресов G474 и проверка адреса для DMA, включая CCM alias.
+- [`test_pointers_bus.c`](test_pointers_bus.c) — тесты первого члена,
+  padding/шага массива, списка с циклом и карты адресов.
 
 ## Как собрать и проверить
 
 ```sh
 gcc -Wall -Wextra -Werror memory_pool.c test_memory_pool.c -o test_memory_pool
 ./test_memory_pool
+gcc -Wall -Wextra -Werror pointers_structs.c g474_bus_map.c \
+  test_pointers_bus.c -o test_pointers_bus
+./test_pointers_bus
 ```
 
 Успех — тишина и код возврата 0. Тесты проверяют исчерпание пула,
 повторное использование освобождённого блока, double free, чужой
-указатель и перезапись кольца по кругу.
+указатель и перезапись кольца по кругу. Второй набор проверяет адрес
+первого члена, шаг массива структур, ограниченный обход списка с
+циклом и области адресов G474.
 
 ## Что попробовать руками
 
@@ -31,5 +44,9 @@ gcc -Wall -Wextra -Werror memory_pool.c test_memory_pool.c -o test_memory_pool
 2. Уберите проверку double free в копии кода и объясните, чем это опасно.
 3. Посчитайте, сколько RAM займёт кольцо на 4000 слотов по 16 байт и где
    ему место: SRAM, CCM или PSRAM.
+4. Распечатайте `sizeof(struct wagon)` и все `offsetof` на хосте;
+   объясните, почему на STM32/ESP32 цифры могут быть другими.
+5. Классифицируйте адреса GPIOA, USART2, SRAM2 и CCM alias по RM0440 и
+   сверьте с `g474_classify_address()`.
 
 Назад к уроку: [11. Память](../README.md).
