@@ -12,7 +12,9 @@ bootinfo, pending/mark-valid и откат на Nucleo без внешней Fla
 OTA по воздуху через ESP32-S3 шлюз. Модуль 11 — память отдельно:
 стек, куча, PSRAM ESP32-S3, секции и линкер STM32, автомобильные ЭБУ.
 Модуль 12 — хранение и карты возможностей: NVS, ESP32-S3, G474,
-SDMMC против SPI slave.
+SDMMC против SPI slave. Модуль 13 — практика поиска:
+ESP-IDF examples/.h/REQUIRES, устройство проектов ESP-IDF и
+STM32G474, CubeG4/RM0440 и HAL→LL→регистры на ADC.
 
 ## Дерево
 
@@ -74,6 +76,19 @@ stm32g474-textbook/
     03-karta-stm32g474.md    карта возможностей G474
     04-sdmmc-spi-glaz.md     SDMMC host против SPI slave Глаза
     examples/                partitions.csv, выбор хранилища, тесты
+  13-esp-idf-praktika/       практика: поиск ESP-IDF/STM32, проекты
+    README.md                индекс и ключевые слова поиска
+    01-poisk-bez-google.md   examples/README/.h ESP-IDF 5.3.2
+    02-requires.md           REQUIRES/PRIV_REQUIRES, особый main
+    03-obrazec-adc.md        образец ADC ESP32-S3
+    04-obrazec-spi-slave.md  SPI Slave, DMA-буфер и PSRAM
+    05-obrazec-esp-now.md    NVS/netif/event/Wi-Fi/ESP-NOW/peer
+    06-ustroystvo-proekta-esp-idf.md дерево, sdkconfig, partitions
+    07-ustroystvo-proekta-stm32g474.md CubeMX/CMake, Core/Drivers
+    08-sravnenie-proektov-esp-stm.md сравнение проектов
+    09-poisk-stm32g474.md    CubeG4 Examples/HAL/LL/RM0440/CMSIS
+    10-hal-ll-registry-adc.md HAL→LL→регистры ADC PA0
+    examples/                ESP32-S3 проект и ADC G474 на регистрах
 ```
 
 ## Маршруты
@@ -127,6 +142,11 @@ PSRAM, STM32 и линкер, автомобильные ЭБУ, указате�
 NVS и выбор хранилища, затем карта своего чипа, SDMMC/SPI — когда
 появляется карта или фотоловушка.
 
+**Практика поиска.** `13-esp-idf-praktika` после модуля 12: сначала
+поиск ESP-IDF и REQUIRES, затем образцы ADC/SPI/ESP-NOW, устройство
+проектов ESP-IDF и STM32G474, поиск CubeG4/RM0440 и переход
+HAL→LL→регистры.
+
 ## Модули и код
 
 | Модуль | Что внутри | Код |
@@ -144,6 +164,7 @@ NVS и выбор хранилища, затем карта своего чип�
 | 10-bootloader-ota | Bootloader/OTA A/B: DBANK и карта Flash, две копии bootinfo, pending/mark-valid, откат, приём по UART, OTA по воздуху ESP32-S3 шлюзом, антиоткат и подпись | `10-bootloader-ota/examples/` |
 | 11-pamyat | Память отдельно: стек/куча/статика, malloc/new/delete, утечки и фрагментация, ESP32-S3 SRAM/кэш/PSRAM и heap_caps, STM32 секции/CCM/линкер, автомобильные ЭБУ MISRA/AUTOSAR, указатели/структуры/padding/список, статическое кольцо PSRAM, I/D/S-bus, BusMatrix и AHB/APB G474 | `11-pamyat/examples/` |
 | 12-hranenie-i-karty | Хранение и карты возможностей: три лица NVS и выбор хранилища, карта ESP32-S3 по ESP-IDF 5.x, карта STM32G474, SDMMC host против SPI slave для Глаза фотоловушки | `12-hranenie-i-karty/examples/` |
+| 13-esp-idf-praktika | Практика поиска и проектов: ESP-IDF examples/README/.h, REQUIRES/PRIV_REQUIRES, ADC/SPI Slave/ESP-NOW образцы, устройство проектов ESP-IDF и STM32G474, сравнение, CubeG4/HAL/LL/RM0440/CMSIS, HAL→LL→регистры ADC PA0 | `13-esp-idf-praktika/examples/` |
 
 Примеры — образцы фрагментов, не готовые прошивки: пины, AF, схема платы и
 безопасные состояния задаются проектом. Синтаксис проверен с заглушками LL,
