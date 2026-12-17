@@ -9,7 +9,8 @@
 обработка изображений без ИИ: трекинг цветного пятна на верхнем уровне
 и на самом G474. Модуль 10 — bootloader и OTA: слоты A/B, две копии
 bootinfo, pending/mark-valid и откат на Nucleo без внешней Flash,
-OTA по воздуху через ESP32-S3 шлюз.
+OTA по воздуху через ESP32-S3 шлюз. Модуль 11 — память отдельно:
+стек, куча, PSRAM ESP32-S3, секции и линкер STM32, автомобильные ЭБУ.
 
 ## Дерево
 
@@ -55,6 +56,13 @@ stm32g474-textbook/
   10-bootloader-ota/         bootloader/OTA: A/B, bootinfo, откат, UART
     README.md                DBANK, mark-valid, подпись против CRC
     examples/                C логика+HAL скелеты, linker scripts, тесты
+  11-pamyat/                 память: стек, куча, malloc/new, PSRAM,
+    README.md                индекс и ключевые слова поиска
+    01-osnovy-stek-kucha.md  база: статика, утечки, фрагментация, пулы
+    02-esp32s3-psram.md      SRAM/кэш, heap_caps, стеки задач, DMA
+    03-stm32-linker.md       секции, CCM, линкер, внешняя память
+    04-avtomobilnye-ecu.md   MISRA, AUTOSAR, ECC, lockstep, NVRAM
+    examples/                статический пул блоков и host-тесты
 ```
 
 ## Маршруты
@@ -98,6 +106,11 @@ bootinfo и её тесты, прыжок bootloader, приём образа к
 специально сломанный pending с откатом и OTA по воздуху через
 ESP32-S3 шлюз (подпись проверяет G474). Основная часть — G474 Nucleo.
 
+**Память.** `11-pamyat` отдельным уроком после `00-start`: цель и
+маршрут чтения в README модуля, затем основы стека/кучи, ESP32-S3 и
+PSRAM, STM32 и линкер, автомобильные ЭБУ, примеры пула с тестами,
+контрольные вопросы и задания. Читать до больших буферов, DMA и OTA.
+
 ## Модули и код
 
 | Модуль | Что внутри | Код |
@@ -113,6 +126,7 @@ ESP32-S3 шлюз (подпись проверяет G474). Основная ч�
 | 08-tracking-drive | Серво PWM на регистрах, UART seq+CRC, watchdog/fail-safe, Калман по пеленгу, PID в градусах | `08-tracking-drive/examples/` |
 | 09-image-tracking-no-ai | Трекинг пятна без ИИ: HSV-маска, компоненты, ворота, гистерезис; C на G474, камера OV7670+FIFO без DCMI | `09-image-tracking-no-ai/examples/` |
 | 10-bootloader-ota | Bootloader/OTA A/B: DBANK и карта Flash, две копии bootinfo, pending/mark-valid, откат, приём по UART, OTA по воздуху ESP32-S3 шлюзом, антиоткат и подпись | `10-bootloader-ota/examples/` |
+| 11-pamyat | Память отдельно: стек/куча/статика, malloc/new/delete, утечки и фрагментация, ESP32-S3 SRAM/кэш/PSRAM и heap_caps, STM32 секции/CCM/линкер, автомобильные ЭБУ MISRA/AUTOSAR | `11-pamyat/examples/` |
 
 Примеры — образцы фрагментов, не готовые прошивки: пины, AF, схема платы и
 безопасные состояния задаются проектом. Синтаксис проверен с заглушками LL,
