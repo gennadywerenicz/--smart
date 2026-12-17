@@ -11,6 +11,8 @@
 bootinfo, pending/mark-valid и откат на Nucleo без внешней Flash,
 OTA по воздуху через ESP32-S3 шлюз. Модуль 11 — память отдельно:
 стек, куча, PSRAM ESP32-S3, секции и линкер STM32, автомобильные ЭБУ.
+Модуль 12 — хранение и карты возможностей: NVS, ESP32-S3, G474,
+SDMMC против SPI slave.
 
 ## Дерево
 
@@ -65,6 +67,13 @@ stm32g474-textbook/
     05-ukazateli-struktury.md указатели, padding, список, кольцо PSRAM
     06-shiny-adresnoe-prostranstvo-g474.md I/D/S-bus, BusMatrix, AHB/APB
     examples/                пул, указатели/список, карта адресов, тесты
+  12-hranenie-i-karty/       хранение и карты: NVS, ESP32-S3, G474, SD
+    README.md                индекс и ключевые слова поиска
+    01-hranenie-nvs.md       три лица NVS, выбор хранилища
+    02-karta-esp32s3.md      карта возможностей ESP32-S3, IDF 5.x
+    03-karta-stm32g474.md    карта возможностей G474
+    04-sdmmc-spi-glaz.md     SDMMC host против SPI slave Глаза
+    examples/                partitions.csv, выбор хранилища, тесты
 ```
 
 ## Маршруты
@@ -114,6 +123,10 @@ PSRAM, STM32 и линкер, автомобильные ЭБУ, указате�
 шины и адресное пространство G474, примеры с тестами, контрольные
 вопросы и задания. Читать до больших буферов, DMA и OTA.
 
+**Хранение и карты.** `12-hranenie-i-karty` после модуля 11: сначала
+NVS и выбор хранилища, затем карта своего чипа, SDMMC/SPI — когда
+появляется карта или фотоловушка.
+
 ## Модули и код
 
 | Модуль | Что внутри | Код |
@@ -130,6 +143,7 @@ PSRAM, STM32 и линкер, автомобильные ЭБУ, указате�
 | 09-image-tracking-no-ai | Трекинг пятна без ИИ: HSV-маска, компоненты, ворота, гистерезис; C на G474, камера OV7670+FIFO без DCMI | `09-image-tracking-no-ai/examples/` |
 | 10-bootloader-ota | Bootloader/OTA A/B: DBANK и карта Flash, две копии bootinfo, pending/mark-valid, откат, приём по UART, OTA по воздуху ESP32-S3 шлюзом, антиоткат и подпись | `10-bootloader-ota/examples/` |
 | 11-pamyat | Память отдельно: стек/куча/статика, malloc/new/delete, утечки и фрагментация, ESP32-S3 SRAM/кэш/PSRAM и heap_caps, STM32 секции/CCM/линкер, автомобильные ЭБУ MISRA/AUTOSAR, указатели/структуры/padding/список, статическое кольцо PSRAM, I/D/S-bus, BusMatrix и AHB/APB G474 | `11-pamyat/examples/` |
+| 12-hranenie-i-karty | Хранение и карты возможностей: три лица NVS и выбор хранилища, карта ESP32-S3 по ESP-IDF 5.x, карта STM32G474, SDMMC host против SPI slave для Глаза фотоловушки | `12-hranenie-i-karty/examples/` |
 
 Примеры — образцы фрагментов, не готовые прошивки: пины, AF, схема платы и
 безопасные состояния задаются проектом. Синтаксис проверен с заглушками LL,
