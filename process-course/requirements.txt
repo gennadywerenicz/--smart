@@ -1,4 +1,0 @@
-pyserial>=3.5
-matplotlib>=3.6
-pytest>=7
-requests>=2.28
