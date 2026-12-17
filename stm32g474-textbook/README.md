@@ -14,7 +14,9 @@ OTA по воздуху через ESP32-S3 шлюз. Модуль 11 — пам
 Модуль 12 — хранение и карты возможностей: NVS, ESP32-S3, G474,
 SDMMC против SPI slave. Модуль 13 — практика поиска:
 ESP-IDF examples/.h/REQUIRES, устройство проектов ESP-IDF и
-STM32G474, CubeG4/RM0440 и HAL→LL→регистры на ADC.
+STM32G474, CubeG4/RM0440 и HAL→LL→регистры на ADC. Модуль 14 —
+логика на C: структуры, массивы, SPSC ring, стек, условия, время,
+enum/state machine и шаблон модуля.
 
 ## Дерево
 
@@ -89,6 +91,14 @@ stm32g474-textbook/
     09-poisk-stm32g474.md    CubeG4 Examples/HAL/LL/RM0440/CMSIS
     10-hal-ll-registry-adc.md HAL→LL→регистры ADC PA0
     examples/                ESP32-S3 проект и ADC G474 на регистрах
+  14-logika-c/               логика C: структуры, ring, стек, время
+    README.md                индекс и ключевые слова поиска
+    01-struktury-massivy.md  конфиг/состояние, const/NULL/size_t
+    02-koltsevoy-bufer.md    SPSC, atomic, ёмкость N, переполнение
+    03-stek.md               LIFO через count, границы
+    04-usloviya-cikly-vremya.md guard, гистерезис, debounce, таймауты
+    05-state-machine-shablon-modulya.md enum, wire-format, .h/.c
+    examples/                чистая логика и host-тесты
 ```
 
 ## Маршруты
@@ -147,6 +157,10 @@ NVS и выбор хранилища, затем карта своего чип�
 проектов ESP-IDF и STM32G474, поиск CubeG4/RM0440 и переход
 HAL→LL→регистры.
 
+**Логика на C.** `14-logika-c` после модуля 11 или параллельно с
+практикой: структуры и массивы, SPSC ring, стек, условия и время,
+state machine и шаблон модуля с host-тестами.
+
 ## Модули и код
 
 | Модуль | Что внутри | Код |
@@ -165,6 +179,7 @@ HAL→LL→регистры.
 | 11-pamyat | Память отдельно: стек/куча/статика, malloc/new/delete, утечки и фрагментация, ESP32-S3 SRAM/кэш/PSRAM и heap_caps, STM32 секции/CCM/линкер, автомобильные ЭБУ MISRA/AUTOSAR, указатели/структуры/padding/список, статическое кольцо PSRAM, I/D/S-bus, BusMatrix и AHB/APB G474 | `11-pamyat/examples/` |
 | 12-hranenie-i-karty | Хранение и карты возможностей: три лица NVS и выбор хранилища, карта ESP32-S3 по ESP-IDF 5.x, карта STM32G474, SDMMC host против SPI slave для Глаза фотоловушки | `12-hranenie-i-karty/examples/` |
 | 13-esp-idf-praktika | Практика поиска и проектов: ESP-IDF examples/README/.h, REQUIRES/PRIV_REQUIRES, ADC/SPI Slave/ESP-NOW образцы, устройство проектов ESP-IDF и STM32G474, сравнение, CubeG4/HAL/LL/RM0440/CMSIS, HAL→LL→регистры ADC PA0 | `13-esp-idf-praktika/examples/` |
+| 14-logika-c | Логика на C: конфиг/состояние и enum, массивы с size_t count, SPSC ring на atomic с ёмкостью N, стек LIFO, guard clause, гистерезис, debounce, время с переполнением, state machine, wire-format пакета и шаблон модуля | `14-logika-c/examples/` |
 
 Примеры — образцы фрагментов, не готовые прошивки: пины, AF, схема платы и
 безопасные состояния задаются проектом. Синтаксис проверен с заглушками LL,
