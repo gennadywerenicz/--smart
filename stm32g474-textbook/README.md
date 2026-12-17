@@ -16,7 +16,15 @@ SDMMC против SPI slave. Модуль 13 — практика поиска:
 ESP-IDF examples/.h/REQUIRES, устройство проектов ESP-IDF и
 STM32G474, CubeG4/RM0440 и HAL→LL→регистры на ADC. Модуль 14 —
 логика на C: структуры, массивы, SPSC ring, стек, условия, время,
-enum/state machine и шаблон модуля.
+enum/state machine и шаблон модуля. Модуль 15 — сборник приёмов
+из ТЗ-1…ТЗ-6: интерполяция и цена деления, fixed-point, EMA,
+oversampling, гистерезис, FAULT, рампа, PID, debounce, DMA. Модуль 16 —
+bare-metal маршрут без CubeIDE: документы, лист регистров, startup,
+linker, сборка, прошивка и источники алгоритмов.
+
+## Навигатор приёмов
+
+Нужный приём ищется по задаче, симптому, типу данных, периферии и методу: [NAVIGATOR-PRIEMOV.md](NAVIGATOR-PRIEMOV.md) — сквозной каталог по учебнику и урокам ТЗ-1…ТЗ-10, без дублирования уроков.
 
 ## Дерево
 
@@ -49,6 +57,7 @@ stm32g474-textbook/
     README.md
   06-projects/
     termokontroller-tz/      тренировочный проект ТЗ-1…ТЗ-10
+      tz1-tz2/               уроки ТЗ-1…ТЗ-10, интерполяция, тесты логики
   07-edge-ai/                Edge AI: обучение, интерфейс, безопасный отказ
     README.md
     examples/                Python: интерфейс, vision, audio TFLite,
@@ -99,6 +108,24 @@ stm32g474-textbook/
     04-usloviya-cikly-vremya.md guard, гистерезис, debounce, таймауты
     05-state-machine-shablon-modulya.md enum, wire-format, .h/.c
     examples/                чистая логика и host-тесты
+  15-priemy/                 сборник приёмов ТЗ-1…ТЗ-6 по симптому
+    README.md                индекс, поиск по симптому, ключевые слова
+    01-interpolyaciya-cena-deleniya.md наклон Δy/Δx, кусочная таблица
+    02-fixed-point.md        сначала умножить, потом делить, Q4/Q8
+    03-ema-oversampling.md   демпфер стрелки, пачка замеров, dither
+    04-gisterezis-mertvaya-zona-fault.md пороги, split-range, авария
+    05-srednee-maksimum-rampa.md два датчика, slew-rate
+    06-pid-nastroyka.md      P/I/D, anti-windup, симптомы настройки
+    07-state-machine-debounce.md состояния без ёлки, кнопки
+    08-ukazateli-kasty-dma-fayly.md адреса, касты, .h/.c
+    examples/                чистая логика приёмов и host-тесты
+  16-bare-metal-g474/        без CubeIDE: RM0440, лист, регистры, сборка
+    README.md                индекс и ключевые слова поиска
+    01-dokumenty-i-pamyat.md datasheet/RM0440/errata/PM0214, память
+    02-rcc-gpio-adc-tim.md   RCC, MODER/AF, ADC, TIM/PWM
+    03-i2c-usart-nvic.md     TIMINGR, BRR, NVIC, EXTI/debounce
+    04-startup-linker-sborka-proshivka.md startup, linker, OpenOCD
+    05-istochniki-algoritmov.md ТАУ/PID/Smith/Kalman/feedforward
 ```
 
 ## Маршруты
@@ -161,6 +188,16 @@ HAL→LL→регистры.
 практикой: структуры и массивы, SPSC ring, стек, условия и время,
 state machine и шаблон модуля с host-тестами.
 
+**Приёмы.** `15-priemy` — справочник по симптому из ТЗ-1…ТЗ-6:
+интерполяция, fixed-point, EMA/oversampling, гистерезис и FAULT,
+среднее/максимум, рампа, PID, state machine, debounce, указатели/DMA.
+Подробности остаются в уроках ТЗ, здесь механизм и границы.
+
+**Bare-metal без CubeIDE.** `16-bare-metal-g474` после `00-start` и
+модуля 13: документы и память, лист регистров RCC/GPIO/ADC/TIM,
+I2C/USART/NVIC, startup/linker/CMSIS, сборка arm-none-eabi, прошивка
+OpenOCD/ST-Link и библиография алгоритмов.
+
 ## Модули и код
 
 | Модуль | Что внутри | Код |
@@ -180,6 +217,8 @@ state machine и шаблон модуля с host-тестами.
 | 12-hranenie-i-karty | Хранение и карты возможностей: три лица NVS и выбор хранилища, карта ESP32-S3 по ESP-IDF 5.x, карта STM32G474, SDMMC host против SPI slave для Глаза фотоловушки | `12-hranenie-i-karty/examples/` |
 | 13-esp-idf-praktika | Практика поиска и проектов: ESP-IDF examples/README/.h, REQUIRES/PRIV_REQUIRES, ADC/SPI Slave/ESP-NOW образцы, устройство проектов ESP-IDF и STM32G474, сравнение, CubeG4/HAL/LL/RM0440/CMSIS, HAL→LL→регистры ADC PA0 | `13-esp-idf-praktika/examples/` |
 | 14-logika-c | Логика на C: конфиг/состояние и enum, массивы с size_t count, SPSC ring на atomic с ёмкостью N, стек LIFO, guard clause, гистерезис, debounce, время с переполнением, state machine, wire-format пакета и шаблон модуля | `14-logika-c/examples/` |
+| 15-priemy | Сборник приёмов ТЗ-1…ТЗ-6 по симптому: интерполяция/цена деления, fixed-point, EMA/oversampling, гистерезис/мёртвая зона/FAULT, среднее против максимума, рампа, PID и настройка, state machine, debounce, указатели/касты/DMA, разбивка по файлам | `15-priemy/examples/` |
+| 16-bare-metal-g474 | Bare-metal без CubeIDE: datasheet/RM0440/errata/PM0214, карта памяти и CCM, лист регистров, RCC/GPIO MODER/AF/ADC/TIM, I2C TIMINGR/USART BRR/NVIC, startup/linker/CMSIS, сборка arm-none-eabi, прошивка OpenOCD/ST-Link, источники ТАУ/PID/Smith/Kalman/feedforward | — |
 
 Примеры — образцы фрагментов, не готовые прошивки: пины, AF, схема платы и
 безопасные состояния задаются проектом. Синтаксис проверен с заглушками LL,

@@ -2,7 +2,6 @@
 
 Отдельный проект на STM32G474: план этапов, база от предыдущего, критерии приёмки каждого ТЗ.
 
-- `TERMOKONTROLLER-TZ-1-10.md` / `.txt` — проект.
-- Метод работы — `../kruzhok-g474-algorithm/ALGORITM-G474.md`.
-
-На GitHub пока не опубликовано: сначала нюансы.
+- `TERMOKONTROLLER-TZ-1-10.md` / `.txt` — общий план.
+- [`tz1-tz2/`](tz1-tz2/README.md) — подробные уроки ТЗ-1…ТЗ-10, интерполяция, PID, split-range, меню, Modbus, Flash/bootloader, CAN, ТАУ/FreeRTOS,
+  чистая логика и host-тесты.
