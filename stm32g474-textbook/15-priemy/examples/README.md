@@ -2,9 +2,13 @@
 
 ← [Сборник приёмов](../README.md)
 
-`priemy_logic.h/.c` — чистая логика без HAL: интерполяция, EMA Q4,
-oversampling, гистерезис, счётчик FAULT, линейная рампа, PID с
-anti-windup, debounce. `test_priemy_logic.c` — host-тесты.
+Здесь лежит код, на который ссылаются файлы сборника. Всё — чистая
+логика без HAL: её можно собрать и прогнать на обычном компьютере,
+железо для проверки не нужно.
+
+`priemy_logic.h/.c` — сами приёмы: интерполяция, EMA Q4, oversampling,
+гистерезис, счётчик FAULT, линейная рампа, PID с anti-windup, debounce.
+`test_priemy_logic.c` — host-тесты к ним.
 
 Проверка:
 
@@ -15,4 +19,5 @@ gcc -std=c11 -Wall -Wextra -Werror priemy_logic.c test_priemy_logic.c -o /tmp/te
 
 Полная логика ТЗ с таблицами датчиков и состояниями —
 в [примерах уроков ТЗ](../../06-projects/termokontroller-tz/tz1-tz2/examples/README.md).
-Аппаратной проверки примеров не было.
+Аппаратной проверки примеров не было: тесты проверяют логику, а не
+поведение на реальном датчике и моторе.
