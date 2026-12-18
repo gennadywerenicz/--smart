@@ -490,6 +490,58 @@
     "klaviatura-tachpad",
     "zavisaet-siniy-ekran"
    ]
+  },
+  "komponenty-proverka.md": {
+   "types": [
+    "obychn",
+    "igrov",
+    "ultrabuk",
+    "zashish",
+    "apple",
+    "hrombuk"
+   ],
+   "symptoms": [
+    "obshaya",
+    "ne-vklyuchaetsya",
+    "ne-zaryazhaetsya",
+    "vklyuchaetsya-net-izobrazheniya",
+    "peregrev",
+    "posle-zaliva"
+   ]
+  },
+  "generaciya-drossel.md": {
+   "types": [
+    "obychn",
+    "igrov",
+    "ultrabuk",
+    "zashish",
+    "apple",
+    "hrombuk"
+   ],
+   "symptoms": [
+    "obshaya",
+    "ne-vklyuchaetsya",
+    "ne-zaryazhaetsya",
+    "vklyuchaetsya-net-izobrazheniya",
+    "peregrev",
+    "posle-zaliva"
+   ]
+  },
+  "usb-podrobno.md": {
+   "types": [
+    "obychn",
+    "igrov",
+    "ultrabuk",
+    "zashish",
+    "apple",
+    "hrombuk"
+   ],
+   "symptoms": [
+    "obshaya",
+    "wifi-porty",
+    "ne-zaryazhaetsya",
+    "ne-vklyuchaetsya"
+   ]
   }
  }
 }

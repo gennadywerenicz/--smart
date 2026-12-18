@@ -32,6 +32,21 @@ class TestCore(unittest.TestCase):
                   "acer-podrobno.md", "msi-podrobno.md"):
             self.assertIn(f, files)
         self.assertTrue(filter_methods("zashish", "obshaya"))
+    def test_komponenty(self):
+        files = {m["file"] for m in all_methods()}
+        self.assertIn("komponenty-proverka.md", files)
+        for q in ("мосфет", "Шоттки", "ESR", "ШИМ-контроллер",
+                  "дроссель", "делитель"):
+            self.assertTrue(search_methods(q), q)
+        self.assertTrue(filter_methods("obychn", "ne-vklyuchaetsya"))
+    def test_generaciya_usb(self):
+        files = {m["file"] for m in all_methods()}
+        self.assertIn("generaciya-drossel.md", files)
+        self.assertIn("usb-podrobno.md", files)
+        for q in ("генерация", "SW", "скважность", "пульсации",
+                  "USB-C", "VBUS", "SuperSpeed", "PD-контроллер"):
+            self.assertTrue(search_methods(q), q)
+        self.assertTrue(filter_methods("obychn", "wifi-porty"))
     def test_symptom(self):
         hits = symptom_search("не включается нет изображения вентилятор")
         self.assertTrue(hits)
