@@ -47,6 +47,12 @@ class TestCore(unittest.TestCase):
                   "USB-C", "VBUS", "SuperSpeed", "PD-контроллер"):
             self.assertTrue(search_methods(q), q)
         self.assertTrue(filter_methods("obychn", "wifi-porty"))
+    def test_k53sd_power_sequence(self):
+        files = {m["file"] for m in all_methods()}
+        self.assertIn("asus-k53sd-power-sequence.md", files)
+        for q in ("K53SD", "power sequence", "RSMRST", "PWRBTN",
+                  "SLP_S3", "PLTRST", "boardview"):
+            self.assertTrue(search_methods(q), q)
     def test_symptom(self):
         hits = symptom_search("не включается нет изображения вентилятор")
         self.assertTrue(hits)

@@ -542,6 +542,17 @@
     "ne-zaryazhaetsya",
     "ne-vklyuchaetsya"
    ]
+  },
+  "asus-k53sd-power-sequence.md": {
+   "types": [
+    "obychn"
+   ],
+   "symptoms": [
+    "ne-vklyuchaetsya",
+    "ne-zaryazhaetsya",
+    "vklyuchaetsya-net-izobrazheniya",
+    "bios"
+   ]
   }
  }
 }
