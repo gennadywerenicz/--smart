@@ -1,0 +1,495 @@
+{
+ "methods": {
+  "bazovye-proverki.md": {
+   "types": [
+    "obychn",
+    "igrov",
+    "ultrabuk",
+    "zashish",
+    "apple",
+    "hrombuk"
+   ],
+   "symptoms": [
+    "obshaya",
+    "ne-vklyuchaetsya"
+   ]
+  },
+  "ne-vklyuchaetsya-pitanie.md": {
+   "types": [
+    "obychn",
+    "igrov",
+    "ultrabuk",
+    "zashish",
+    "apple",
+    "hrombuk"
+   ],
+   "symptoms": [
+    "ne-vklyuchaetsya",
+    "ne-zaryazhaetsya"
+   ]
+  },
+  "plata-cepi-pitaniya.md": {
+   "types": [
+    "obychn",
+    "igrov",
+    "ultrabuk",
+    "zashish",
+    "apple",
+    "hrombuk"
+   ],
+   "symptoms": [
+    "ne-vklyuchaetsya",
+    "vklyuchaetsya-net-izobrazheniya"
+   ]
+  },
+  "bios-proshivka.md": {
+   "types": [
+    "obychn",
+    "igrov",
+    "ultrabuk",
+    "zashish",
+    "apple",
+    "hrombuk"
+   ],
+   "symptoms": [
+    "bios",
+    "vklyuchaetsya-net-izobrazheniya",
+    "ne-vklyuchaetsya"
+   ]
+  },
+  "kbc-ec.md": {
+   "types": [
+    "obychn",
+    "igrov",
+    "ultrabuk",
+    "zashish",
+    "apple",
+    "hrombuk"
+   ],
+   "symptoms": [
+    "ne-vklyuchaetsya",
+    "klaviatura-tachpad",
+    "ne-zaryazhaetsya"
+   ]
+  },
+  "zaryadka-batareya.md": {
+   "types": [
+    "obychn",
+    "igrov",
+    "ultrabuk",
+    "zashish",
+    "apple",
+    "hrombuk"
+   ],
+   "symptoms": [
+    "ne-zaryazhaetsya",
+    "ne-vklyuchaetsya"
+   ]
+  },
+  "displey-podsvetka.md": {
+   "types": [
+    "obychn",
+    "igrov",
+    "ultrabuk",
+    "zashish",
+    "apple",
+    "hrombuk"
+   ],
+   "symptoms": [
+    "vklyuchaetsya-net-izobrazheniya",
+    "net-podsvetki"
+   ]
+  },
+  "video-gpu.md": {
+   "types": [
+    "obychn",
+    "igrov",
+    "ultrabuk",
+    "zashish",
+    "apple",
+    "hrombuk"
+   ],
+   "symptoms": [
+    "vklyuchaetsya-net-izobrazheniya",
+    "zavisaet-siniy-ekran",
+    "peregrev"
+   ]
+  },
+  "klaviatura-tachpad.md": {
+   "types": [
+    "obychn",
+    "igrov",
+    "ultrabuk",
+    "zashish",
+    "apple",
+    "hrombuk"
+   ],
+   "symptoms": [
+    "klaviatura-tachpad"
+   ]
+  },
+  "ohlazhdenie.md": {
+   "types": [
+    "obychn",
+    "igrov",
+    "ultrabuk",
+    "zashish",
+    "apple",
+    "hrombuk"
+   ],
+   "symptoms": [
+    "peregrev",
+    "zavisaet-siniy-ekran"
+   ]
+  },
+  "pamyat-disk.md": {
+   "types": [
+    "obychn",
+    "igrov",
+    "ultrabuk",
+    "zashish",
+    "apple",
+    "hrombuk"
+   ],
+   "symptoms": [
+    "zavisaet-siniy-ekran",
+    "bios",
+    "vklyuchaetsya-net-izobrazheniya"
+   ]
+  },
+  "wifi-porty-usb.md": {
+   "types": [
+    "obychn",
+    "igrov",
+    "ultrabuk",
+    "zashish",
+    "apple",
+    "hrombuk"
+   ],
+   "symptoms": [
+    "wifi-porty"
+   ]
+  },
+  "marki-tipovye.md": {
+   "types": [
+    "obychn",
+    "igrov",
+    "ultrabuk",
+    "zashish",
+    "apple",
+    "hrombuk"
+   ],
+   "symptoms": [
+    "obshaya"
+   ]
+  },
+  "pribory-pajka.md": {
+   "types": [
+    "obychn",
+    "igrov",
+    "ultrabuk",
+    "zashish",
+    "apple",
+    "hrombuk"
+   ],
+   "symptoms": [
+    "obshaya"
+   ]
+  },
+  "shemy-boardview.md": {
+   "types": [
+    "obychn",
+    "igrov",
+    "ultrabuk",
+    "zashish",
+    "apple",
+    "hrombuk"
+   ],
+   "symptoms": [
+    "obshaya",
+    "ne-vklyuchaetsya"
+   ]
+  },
+  "korpus-petli.md": {
+   "types": [
+    "obychn",
+    "igrov",
+    "ultrabuk",
+    "zashish",
+    "apple",
+    "hrombuk"
+   ],
+   "symptoms": [
+    "korpus-petli"
+   ]
+  },
+  "proverka-pered-pokupkoy.md": {
+   "types": [
+    "obychn",
+    "igrov",
+    "ultrabuk",
+    "zashish",
+    "apple",
+    "hrombuk"
+   ],
+   "symptoms": [
+    "obshaya"
+   ]
+  },
+  "posle-zaliva.md": {
+   "types": [
+    "obychn",
+    "igrov",
+    "ultrabuk",
+    "zashish",
+    "apple",
+    "hrombuk"
+   ],
+   "symptoms": [
+    "posle-zaliva",
+    "ne-vklyuchaetsya"
+   ]
+  },
+  "plata-posledovatelnost-pitaniya.md": {
+   "types": [
+    "obychn",
+    "igrov",
+    "ultrabuk",
+    "zashish",
+    "apple",
+    "hrombuk"
+   ],
+   "symptoms": [
+    "ne-vklyuchaetsya",
+    "vklyuchaetsya-net-izobrazheniya",
+    "bios"
+   ]
+  },
+  "post-tester-zapusk.md": {
+   "types": [
+    "obychn",
+    "igrov",
+    "ultrabuk",
+    "zashish",
+    "apple",
+    "hrombuk"
+   ],
+   "symptoms": [
+    "vklyuchaetsya-net-izobrazheniya",
+    "bios",
+    "ne-vklyuchaetsya"
+   ]
+  },
+  "cpu-pch-bios-me.md": {
+   "types": [
+    "obychn",
+    "igrov",
+    "ultrabuk",
+    "zashish",
+    "apple",
+    "hrombuk"
+   ],
+   "symptoms": [
+    "ne-vklyuchaetsya",
+    "vklyuchaetsya-net-izobrazheniya",
+    "bios"
+   ]
+  },
+  "termopasta-zhidkiy-metall.md": {
+   "types": [
+    "obychn",
+    "igrov",
+    "ultrabuk",
+    "zashish",
+    "apple",
+    "hrombuk"
+   ],
+   "symptoms": [
+    "peregrev",
+    "obshaya"
+   ]
+  },
+  "ekrany-vzaimozamenyaemost.md": {
+   "types": [
+    "obychn",
+    "igrov",
+    "ultrabuk",
+    "zashish",
+    "apple",
+    "hrombuk"
+   ],
+   "symptoms": [
+    "vklyuchaetsya-net-izobrazheniya",
+    "net-podsvetki",
+    "obshaya"
+   ]
+  },
+  "apgrejd-tyuning.md": {
+   "types": [
+    "obychn",
+    "igrov",
+    "ultrabuk",
+    "zashish",
+    "apple",
+    "hrombuk"
+   ],
+   "symptoms": [
+    "obshaya",
+    "peregrev"
+   ]
+  },
+  "batareya-vosstanovlenie-yacheyki.md": {
+   "types": [
+    "obychn",
+    "igrov",
+    "ultrabuk",
+    "zashish",
+    "apple",
+    "hrombuk"
+   ],
+   "symptoms": [
+    "ne-zaryazhaetsya",
+    "obshaya"
+   ]
+  },
+  "asus-k53sd-k53.md": {
+   "types": [
+    "obychn"
+   ],
+   "symptoms": [
+    "obshaya",
+    "ne-vklyuchaetsya",
+    "ne-zaryazhaetsya",
+    "vklyuchaetsya-net-izobrazheniya",
+    "net-podsvetki",
+    "peregrev",
+    "korpus-petli",
+    "wifi-porty"
+   ]
+  },
+  "hp-podrobno.md": {
+   "types": [
+    "obychn",
+    "igrov",
+    "ultrabuk",
+    "hrombuk"
+   ],
+   "symptoms": [
+    "obshaya",
+    "ne-vklyuchaetsya",
+    "ne-zaryazhaetsya",
+    "vklyuchaetsya-net-izobrazheniya",
+    "net-podsvetki",
+    "peregrev",
+    "korpus-petli",
+    "bios",
+    "wifi-porty",
+    "klaviatura-tachpad",
+    "zavisaet-siniy-ekran"
+   ]
+  },
+  "lenovo-podrobno.md": {
+   "types": [
+    "obychn",
+    "igrov",
+    "ultrabuk",
+    "hrombuk"
+   ],
+   "symptoms": [
+    "obshaya",
+    "ne-vklyuchaetsya",
+    "ne-zaryazhaetsya",
+    "vklyuchaetsya-net-izobrazheniya",
+    "net-podsvetki",
+    "peregrev",
+    "korpus-petli",
+    "bios",
+    "wifi-porty",
+    "klaviatura-tachpad",
+    "zavisaet-siniy-ekran"
+   ]
+  },
+  "asus-podrobno.md": {
+   "types": [
+    "obychn",
+    "igrov",
+    "ultrabuk",
+    "hrombuk"
+   ],
+   "symptoms": [
+    "obshaya",
+    "ne-vklyuchaetsya",
+    "ne-zaryazhaetsya",
+    "vklyuchaetsya-net-izobrazheniya",
+    "net-podsvetki",
+    "peregrev",
+    "korpus-petli",
+    "bios",
+    "wifi-porty",
+    "klaviatura-tachpad",
+    "zavisaet-siniy-ekran"
+   ]
+  },
+  "panasonic-podrobno.md": {
+   "types": [
+    "zashish",
+    "obychn",
+    "ultrabuk"
+   ],
+   "symptoms": [
+    "obshaya",
+    "ne-vklyuchaetsya",
+    "ne-zaryazhaetsya",
+    "vklyuchaetsya-net-izobrazheniya",
+    "net-podsvetki",
+    "peregrev",
+    "korpus-petli",
+    "bios",
+    "wifi-porty",
+    "klaviatura-tachpad",
+    "zavisaet-siniy-ekran"
+   ]
+  },
+  "acer-podrobno.md": {
+   "types": [
+    "obychn",
+    "igrov",
+    "ultrabuk",
+    "hrombuk"
+   ],
+   "symptoms": [
+    "obshaya",
+    "ne-vklyuchaetsya",
+    "ne-zaryazhaetsya",
+    "vklyuchaetsya-net-izobrazheniya",
+    "net-podsvetki",
+    "peregrev",
+    "korpus-petli",
+    "bios",
+    "wifi-porty",
+    "klaviatura-tachpad",
+    "zavisaet-siniy-ekran"
+   ]
+  },
+  "msi-podrobno.md": {
+   "types": [
+    "obychn",
+    "igrov",
+    "ultrabuk"
+   ],
+   "symptoms": [
+    "obshaya",
+    "ne-vklyuchaetsya",
+    "ne-zaryazhaetsya",
+    "vklyuchaetsya-net-izobrazheniya",
+    "net-podsvetki",
+    "peregrev",
+    "korpus-petli",
+    "bios",
+    "wifi-porty",
+    "klaviatura-tachpad",
+    "zavisaet-siniy-ekran"
+   ]
+  }
+ }
+}
