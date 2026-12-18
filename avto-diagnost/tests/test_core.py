@@ -235,3 +235,37 @@ class TestPremiumPonoshennyy(unittest.TestCase):
                      "с разборки", "привязать", "не трогать", "кирпич",
                      "полный скан", "что нельзя"):
             self.assertIn(word, text)
+
+
+class TestRodnoySoftPribory(unittest.TestCase):
+    def setUp(self):
+        self.methods = list_methods(load_catalog())
+
+    def test_rodnoy_soft_filter_search_content(self):
+        found = filter_methods(self.methods, "benzin", "rodnoy-soft")
+        self.assertIn("rodnoy-soft-pribory.md", [m.filename for m in found])
+        for query in ("ODIS", "XENTRY", "ISTA", "Techstream", "CONSULT",
+                      "CAN CLiP", "DiagBox", "GDS2", "FDRS", "MDARS",
+                      "MUT-III", "HDS", "VIDA", "SDD", "PIWIS", "wiTECH",
+                      "SSM4", "SDT-II", "Toolbox", "SDP3", "INSITE",
+                      "Launch", "Autel", "Scanmatik"):
+            self.assertTrue(any(m.filename == "rodnoy-soft-pribory.md"
+                                for m in search_methods(self.methods, query)),
+                            query)
+        text = [m for m in self.methods
+                if m.filename == "rodnoy-soft-pribory.md"][0].text().lower()
+        for word in ("odis service", "vas 6154a", "xentry", "sdconnect",
+                     "ista+", "icom next", "techstream", "consult iii plus",
+                     "can clip", "diagbox", "gds2", "mdi2", "ids", "fdrs",
+                     "hyundai", "kia", "mdars", "mut-iii", "i-hds", "vida",
+                     "pathfinder", "piwis", "witech", "ssm4", "sdt-ii",
+                     "lada", "geely", "belgee", "byd", "tesla toolbox",
+                     "man-cats", "volvo tech tool", "scania sdp3",
+                     "daf davie", "iveco easy", "cummins insite",
+                     "webasto", "eberspächer", "sfd", "geko", "scn", "fbs",
+                     "component protection", "security gateway",
+                     "vcds", "forscan", "multiecuscan", "pyren", "op-com",
+                     "launch x-431", "autel", "bosch kts", "texa", "g-scan",
+                     "elm327", "openport", "scanmatik", "клон vci",
+                     "что нельзя", "полный скан"):
+            self.assertIn(word, text)

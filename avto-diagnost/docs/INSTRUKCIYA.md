@@ -117,6 +117,25 @@ LIN/MOST, ключ и разрешение запуска, пневма или A
 разборки ставится сразу, что привязывается и кодируется, что только
 специалистом с полным бэкапом, а что не трогать без законной процедуры.
 
+Родной софт и приборы по маркам отдельной справкой: VAG ODIS Service/
+Engineering и VAS 6154A/5054A, Mercedes XENTRY/DAS/HHT-WIN и SDconnect C4/C6,
+BMW ISTA+/ICOM Next, Toyota/Lexus Techstream/GTS+, Nissan CONSULT III plus/
+CONSULT 4, Renault/Dacia CAN CLiP/Alliance VI, Peugeot/Citroën/DS DiagBox,
+Opel/GM GDS2/Tech2Win/MDI2, Ford IDS/FDRS и VCM, Hyundai/Kia GDS/KDS, Mazda
+MDARS, Mitsubishi MUT-III SE, Honda HDS/i-HDS, Volvo VIDA/DiCE/VOE, Land
+Rover/Jaguar SDD/Pathfinder, Porsche PIWIS III/IV, Fiat/Alfa/Jeep wiTECH 2.0,
+Subaru SSM4/SSM5, Suzuki SDT-II, Chevrolet/Daewoo/Ravon, Lada/УАЗ/ГАЗ,
+Geely/Belgee, BYD/Chery/Haval/Changan/MG и китайский парк, Tesla Toolbox 3,
+грузовые MAN-cats, Volvo Tech Tool, Scania SDP3, DAF DAVIE, Iveco EASY,
+XENTRY Truck, Cummins INSITE, WABCO/Knorr-Bremse, Webasto Thermo Test и
+Eberspächer EasyScan/EDiTH. По каждой марке: что родной комплекс умеет, где
+чтение заканчивается и начинаются кодирование, программирование, SFD, GEKO,
+SCN, FBS, компонентная защита, security gateway и ключи с официальным
+доступом, и какие аналоги доступны в СНГ: VCDS, OBDeleven, FORScan, UCDS,
+MultiECUScan/AlfaOBD, PyRen/DDT4ALL, OP-COM, Launch X-431, Autel MaxiSys,
+Bosch KTS/ESI[tronic], Texa, G-Scan, ELM327, OpenPort, Scanmatik и другие
+J2534-интерфейсы. Клон VCI не равен серверу производителя.
+
 ## Свои методики
 
 Новая методика — markdown-файл в `methods/` с чек-листом отдельным

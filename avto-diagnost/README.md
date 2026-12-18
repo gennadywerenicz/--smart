@@ -23,7 +23,18 @@ Porsche Cayenne, Lexus LS, Phaeton/Touareg, Jaguar XJ и подобные, ти�
 iDrive и оптики MOST, утечки тока и воды, диагностика по шагам, что с
 разборки ставится сразу, что привязывается и кодируется, что только
 специалистом с бэкапом, а что не трогать, чтобы машина не превратилась в
-кирпич. В каждой: симптомы, условия проверки, инструменты,
+кирпич, и справка по каждой марке о родном диагностическом софте и приборе:
+VAG ODIS/VAS, Mercedes XENTRY/DAS/SDconnect, BMW ISTA/ICOM, Toyota/Lexus
+Techstream, Nissan CONSULT, Renault/Dacia CAN CLiP, PSA DiagBox, Opel/GM
+GDS2/MDI, Ford IDS/FDRS, Hyundai/Kia GDS, Mazda MDARS, Mitsubishi MUT-III,
+Honda HDS/i-HDS, Volvo VIDA, Land Rover/Jaguar SDD/Pathfinder, Porsche PIWIS,
+Fiat/Jeep wiTECH, Subaru SSM, Suzuki SDT-II, Lada/УАЗ/ГАЗ, Geely/Belgee,
+BYD и китайский парк, Tesla Toolbox, грузовые MAN-cats, Volvo Tech Tool,
+Scania SDP3, DAF DAVIE, Iveco EASY, Cummins INSITE, Webasto/Eberspächer;
+что комплекс умеет, где онлайн, SFD, SCN, компонентная защита и ключи требуют
+официального доступа, и какие аналоги реально доступны в СНГ: VCDS, FORScan,
+MultiECUScan, PyRen/DDT4ALL, OP-COM, Launch, Autel, Bosch KTS, Texa, G-Scan,
+ELM327 и J2534-интерфейсы. В каждой: симптомы, условия проверки, инструменты,
 чек-лист, осциллограммы-образцы описанием и цифрами, зависимости от других
 систем, типовые неисправности, критерий приёмки.
 

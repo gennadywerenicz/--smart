@@ -579,6 +579,26 @@
     "obshaya"
    ],
    "hv": false
+  },
+  "rodnoy-soft-pribory.md": {
+   "vehicles": [
+    "benzin",
+    "dizel",
+    "gibrid48",
+    "hev",
+    "phev",
+    "erev",
+    "ev"
+   ],
+   "symptoms": [
+    "rodnoy-soft",
+    "obshaya",
+    "oshibki",
+    "svyaz-can",
+    "ebu",
+    "klyuchi"
+   ],
+   "hv": false
   }
  },
  "symptoms": [
@@ -661,6 +681,10 @@
   {
    "id": "premium",
    "title": "Поношенный премиум: W140/W220/W221, ML, A8/Q7/Q8, BMW 7, Range Rover, Cayenne, Lexus LS"
+  },
+  {
+   "id": "rodnoy-soft",
+   "title": "Родной софт и приборы по маркам: ODIS, XENTRY, ISTA, Techstream и аналоги"
   },
   {
    "id": "obshaya",
