@@ -346,6 +346,24 @@
    ],
    "hv": false
   },
+  "vp44-tipovaya-detal.md": {
+   "vehicles": [
+    "dizel"
+   ],
+   "symptoms": [
+    "tnvd",
+    "ne-zavoditsya",
+    "glokhnet",
+    "tyaga-raskhod",
+    "troitsya",
+    "svyaz-can",
+    "oshibki",
+    "datchiki",
+    "tipovye-uzly",
+    "ebu"
+   ],
+   "hv": false
+  },
   "tnvd-remont-razborka.md": {
    "vehicles": [
     "dizel"
@@ -540,6 +558,27 @@
     "obshaya"
    ],
    "hv": true
+  },
+  "premium-ponoshennyy.md": {
+   "vehicles": [
+    "benzin",
+    "dizel",
+    "gibrid48",
+    "hev",
+    "phev",
+    "erev",
+    "ev"
+   ],
+   "symptoms": [
+    "premium",
+    "ne-zavoditsya",
+    "svyaz-can",
+    "net-zaryadki-12v",
+    "ebu",
+    "klyuchi",
+    "obshaya"
+   ],
+   "hv": false
   }
  },
  "symptoms": [
@@ -618,6 +657,10 @@
   {
    "id": "hv-bloki",
    "title": "BMS и HV-блоки: инвертор, DC-DC, OBC, VCU/HCU, разборка"
+  },
+  {
+   "id": "premium",
+   "title": "Поношенный премиум: W140/W220/W221, ML, A8/Q7/Q8, BMW 7, Range Rover, Cayenne, Lexus LS"
   },
   {
    "id": "obshaya",

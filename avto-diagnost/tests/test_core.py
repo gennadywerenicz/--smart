@@ -177,6 +177,26 @@ class TestEbuRazborka(unittest.TestCase):
             self.assertIn(word, text)
 
 
+class TestVp44TipovayaDetal(unittest.TestCase):
+    def setUp(self):
+        self.methods = list_methods(load_catalog())
+
+    def test_vp44_filter_search_content(self):
+        found = filter_methods(self.methods, "dizel", "tnvd")
+        self.assertIn("vp44-tipovaya-detal.md", [m.filename for m in found])
+        for query in ("мосфет", "PSG16", "X17DTL", "P1664"):
+            self.assertTrue(any(m.filename == "vp44-tipovaya-detal.md"
+                                for m in search_methods(self.methods, query)),
+                            query)
+        text = [m for m in self.methods
+                if m.filename == "vp44-tipovaya-detal.md"][0].text().lower()
+        for word in ("шильдик", "psg5", "psg16", "мосфет клапана подачи",
+                     "датчик угла", "клапан момента", "поршень опережения",
+                     "радиальные плунжеры", "парка беларуси", "p1630",
+                     "01318", "что нельзя", "стенд", "калибровка"):
+            self.assertIn(word, text)
+
+
 class TestHvBlokiBms(unittest.TestCase):
     def setUp(self):
         self.methods = list_methods(load_catalog())
@@ -191,4 +211,27 @@ class TestHvBlokiBms(unittest.TestCase):
         for word in ("bms", "инвертор", "dc-dc", "obc", "vcu/hcu",
                      "с разборки", "привязать", "не трогать",
                      "пиропатрон", "резольвер", "hv-безопасность"):
+            self.assertIn(word, text)
+
+
+class TestPremiumPonoshennyy(unittest.TestCase):
+    def setUp(self):
+        self.methods = list_methods(load_catalog())
+
+    def test_premium_filter_search_content(self):
+        found = filter_methods(self.methods, "benzin", "premium")
+        self.assertIn("premium-ponoshennyy.md", [m.filename for m in found])
+        for query in ("W140", "W220", "Q8", "Range Rover", "Cayenne",
+                      "Lexus LS", "Airmatic", "ABC"):
+            self.assertTrue(any(m.filename == "premium-ponoshennyy.md"
+                                for m in search_methods(self.methods, query)),
+                            query)
+        text = [m for m in self.methods
+                if m.filename == "premium-ponoshennyy.md"][0].text().lower()
+        for word in ("w140", "w220", "w221", "audi a8", "q7", "q8",
+                     "bmw 7", "range rover", "porsche cayenne", "lexus ls",
+                     "airmatic", "abc", "sam", "eis", "cas", "kessy",
+                     "becm", "most", "component protection", "утечка тока",
+                     "с разборки", "привязать", "не трогать", "кирпич",
+                     "полный скан", "что нельзя"):
             self.assertIn(word, text)
