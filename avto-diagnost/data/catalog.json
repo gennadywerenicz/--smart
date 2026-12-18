@@ -599,6 +599,25 @@
     "klyuchi"
    ],
    "hv": false
+  },
+  "proverka-pered-pokupkoy.md": {
+   "vehicles": [
+    "benzin",
+    "dizel",
+    "gibrid48",
+    "hev",
+    "phev",
+    "erev",
+    "ev"
+   ],
+   "symptoms": [
+    "pokupka",
+    "obshaya",
+    "oshibki",
+    "klyuchi",
+    "srs"
+   ],
+   "hv": false
   }
  },
  "symptoms": [
@@ -685,6 +704,10 @@
   {
    "id": "rodnoy-soft",
    "title": "Родной софт и приборы по маркам: ODIS, XENTRY, ISTA, Techstream и аналоги"
+  },
+  {
+   "id": "pokupka",
+   "title": "Проверка перед покупкой машины"
   },
   {
    "id": "obshaya",

@@ -5,8 +5,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from avto.core import (Protocol, extract_checklist, filter_methods,
-                       list_methods, load_catalog, search_methods, sections)
+from avto.core import (Protocol, RepairJournal, ascii_waveform,
+                       extract_checklist, filter_methods, list_methods,
+                       list_oscillograms, load_catalog, parasitic_draw,
+                       render_oscillogram, search_by_symptom, search_methods,
+                       sections, voltage_drop)
 
 
 class TestCatalog(unittest.TestCase):
@@ -268,4 +271,75 @@ class TestRodnoySoftPribory(unittest.TestCase):
                      "launch x-431", "autel", "bosch kts", "texa", "g-scan",
                      "elm327", "openport", "scanmatik", "клон vci",
                      "что нельзя", "полный скан"):
+            self.assertIn(word, text)
+
+
+
+class TestJournalSymptomOscCalcBuycheck(unittest.TestCase):
+    def setUp(self):
+        self.methods = list_methods(load_catalog())
+
+    def test_repair_journal_with_protocol(self):
+        proto = Protocol("ДВС дизель", "Не заводится", "ТНВД VP44",
+                         car="Astra G 1999 X17DTL",
+                         complaint="крутит, но не заводится")
+        proto.add("Проверить питание PSG", "отклонение", "0 В на питании")
+        proto.add("Проверить массы", "норма", "0,02 В под нагрузкой")
+        with tempfile.TemporaryDirectory() as tmp:
+            journal = RepairJournal(tmp)
+            entry = journal.add_protocol(
+                proto, conclusion="обрыв питания", parts="ремонт жгута",
+                cost="25 BYN")
+            self.assertEqual(entry["deviations"], 1)
+            self.assertTrue(Path(entry["protocol"]).exists())
+            self.assertTrue(journal.summary_path.exists())
+            self.assertEqual(len(journal.entries()), 1)
+            self.assertEqual(len(journal.search("Astra")), 1)
+            self.assertIn("обрыв питания", journal.render())
+            self.assertIn("Astra G", Path(entry["protocol"]).read_text(
+                encoding="utf-8"))
+
+    def test_search_by_symptom_free_words(self):
+        found = search_by_symptom(
+            self.methods, "крутит, но не заводится, дыма нет",
+            vehicle="dizel")
+        self.assertTrue(found)
+        names = [item["method"].filename for item in found]
+        self.assertTrue(any(name in names for name in (
+            "dizel-toplivo.md", "zapusk-starter.md", "bazovye-proverki.md",
+            "tnvd-vp44-elektronnye.md", "vp44-tipovaya-detal.md")))
+        found2 = search_by_symptom(self.methods, "разряжается за ночь")
+        self.assertIn("utechka-toka.md",
+                      [item["method"].filename for item in found2])
+
+    def test_ascii_oscillograms(self):
+        names = [key for key, _ in list_oscillograms()]
+        for key in ("kolenval-induktivnyy", "holl", "forsunka", "katushka",
+                    "lambda", "map", "can", "shim", "pedal"):
+            self.assertIn(key, names)
+            text = render_oscillogram(key)
+            self.assertIn("*", text)
+            self.assertIn("время ->", text)
+        self.assertIn("*", ascii_waveform([0, 5, 5, 0, 0, 5]))
+
+    def test_calculators(self):
+        drop = voltage_drop(40, length_m=2.5, cross_section_mm2=16)
+        self.assertGreater(drop["drop_v"], 0.2)
+        self.assertLess(drop["drop_v"], 0.25)
+        drop_r = voltage_drop(10, resistance_ohm=0.02)
+        self.assertAlmostEqual(drop_r["drop_v"], 0.2)
+        leak = parasitic_draw(85, battery_ah=60)
+        self.assertAlmostEqual(leak["ah_per_day"], 2.04)
+        self.assertLess(leak["days_to_reserve"], 15)
+        self.assertIn("много", leak["verdict"])
+
+    def test_buycheck_method(self):
+        found = filter_methods(self.methods, "benzin", "pokupka")
+        self.assertIn("proverka-pered-pokupkoy.md",
+                      [m.filename for m in found])
+        text = [m for m in self.methods
+                if m.filename == "proverka-pered-pokupkoy.md"][0].text().lower()
+        for word in ("vin", "холодный пуск", "полный скан", "srs",
+                     "пневма", "батарея", "поездка", "итог деньгами",
+                     "журнал"):
             self.assertIn(word, text)
