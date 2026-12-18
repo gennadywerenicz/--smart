@@ -1,0 +1,657 @@
+{
+ "methods": {
+  "can-shina.md": {
+   "hv": false,
+   "symptoms": [
+    "svyaz-can",
+    "net-ready",
+    "ne-zavoditsya"
+   ],
+   "vehicles": [
+    "benzin",
+    "dizel",
+    "gibrid48",
+    "hev",
+    "phev",
+    "ev",
+    "erev"
+   ]
+  },
+  "dizel-toplivo.md": {
+   "hv": false,
+   "symptoms": [
+    "ne-zavoditsya",
+    "tyaga-raskhod",
+    "troitsya",
+    "glokhnet"
+   ],
+   "vehicles": [
+    "dizel"
+   ]
+  },
+  "ev-12v-i-gotovnost.md": {
+   "hv": true,
+   "symptoms": [
+    "net-ready",
+    "net-zaryadki-12v",
+    "ne-zavoditsya"
+   ],
+   "vehicles": [
+    "hev",
+    "phev",
+    "ev",
+    "erev"
+   ]
+  },
+  "ev-zaryadka.md": {
+   "hv": true,
+   "symptoms": [
+    "ne-zaryazhaetsya"
+   ],
+   "vehicles": [
+    "phev",
+    "ev",
+    "erev"
+   ]
+  },
+  "gibrid-dvs-ne-zapuskaetsya.md": {
+   "hv": true,
+   "symptoms": [
+    "ne-zavoditsya",
+    "glokhnet"
+   ],
+   "vehicles": [
+    "hev",
+    "phev",
+    "erev"
+   ]
+  },
+  "gibrid-vidy.md": {
+   "hv": false,
+   "symptoms": [
+    "obshaya"
+   ],
+   "vehicles": [
+    "gibrid48",
+    "hev",
+    "phev",
+    "erev"
+   ]
+  },
+  "hv-bezopasnost.md": {
+   "hv": true,
+   "symptoms": [
+    "obshaya",
+    "ne-zaryazhaetsya",
+    "net-ready",
+    "ne-zavoditsya"
+   ],
+   "vehicles": [
+    "gibrid48",
+    "hev",
+    "phev",
+    "ev",
+    "erev"
+   ]
+  },
+  "inzhektor-map.md": {
+   "hv": false,
+   "symptoms": [
+    "troitsya",
+    "glokhnet",
+    "tyaga-raskhod",
+    "ne-zavoditsya"
+   ],
+   "vehicles": [
+    "benzin"
+   ]
+  },
+  "ohlazhdenie-ventilyator.md": {
+   "hv": false,
+   "symptoms": [
+    "peregrev"
+   ],
+   "vehicles": [
+    "benzin",
+    "dizel",
+    "gibrid48",
+    "hev",
+    "phev",
+    "erev"
+   ]
+  },
+  "zapusk-starter.md": {
+   "hv": false,
+   "symptoms": [
+    "ne-zavoditsya"
+   ],
+   "vehicles": [
+    "benzin",
+    "dizel"
+   ]
+  },
+  "zaryadka-12v.md": {
+   "hv": false,
+   "symptoms": [
+    "net-zaryadki-12v",
+    "ne-zavoditsya",
+    "net-ready"
+   ],
+   "vehicles": [
+    "benzin",
+    "dizel",
+    "gibrid48",
+    "hev",
+    "phev",
+    "ev",
+    "erev"
+   ]
+  },
+  "zazhiganie.md": {
+   "hv": false,
+   "symptoms": [
+    "troitsya",
+    "ne-zavoditsya",
+    "glokhnet"
+   ],
+   "vehicles": [
+    "benzin"
+   ]
+  },
+  "batarei-yacheyki.md": {
+   "vehicles": [
+    "gibrid48",
+    "hev",
+    "phev",
+    "ev",
+    "erev"
+   ],
+   "symptoms": [
+    "obshaya",
+    "net-ready",
+    "ne-zaryazhaetsya",
+    "tyaga-raskhod"
+   ],
+   "hv": true
+  },
+  "bazovye-proverki.md": {
+   "vehicles": [
+    "benzin",
+    "dizel",
+    "gibrid48",
+    "hev",
+    "phev",
+    "erev",
+    "ev"
+   ],
+   "symptoms": [
+    "obshaya",
+    "ne-zavoditsya",
+    "net-ready",
+    "svyaz-can",
+    "net-zaryadki-12v"
+   ],
+   "hv": false
+  },
+  "toplivo-benzin.md": {
+   "vehicles": [
+    "benzin"
+   ],
+   "symptoms": [
+    "ne-zavoditsya",
+    "troitsya",
+    "glokhnet",
+    "tyaga-raskhod"
+   ],
+   "hv": false
+  },
+  "lambda-kat.md": {
+   "vehicles": [
+    "benzin"
+   ],
+   "symptoms": [
+    "tyaga-raskhod",
+    "troitsya",
+    "glokhnet"
+   ],
+   "hv": false
+  },
+  "utechka-toka.md": {
+   "vehicles": [
+    "benzin",
+    "dizel",
+    "gibrid48",
+    "hev",
+    "phev",
+    "erev",
+    "ev"
+   ],
+   "symptoms": [
+    "net-zaryadki-12v",
+    "obshaya"
+   ],
+   "hv": false
+  },
+  "dizel-vozduh-dpf.md": {
+   "vehicles": [
+    "dizel"
+   ],
+   "symptoms": [
+    "tyaga-raskhod",
+    "troitsya",
+    "peregrev"
+   ],
+   "hv": false
+  },
+  "invertor-motor.md": {
+   "vehicles": [
+    "hev",
+    "phev",
+    "erev",
+    "ev"
+   ],
+   "symptoms": [
+    "net-ready",
+    "tyaga-raskhod"
+   ],
+   "hv": true
+  },
+  "izolyaciya-hv.md": {
+   "vehicles": [
+    "gibrid48",
+    "hev",
+    "phev",
+    "erev",
+    "ev"
+   ],
+   "symptoms": [
+    "net-ready",
+    "ne-zaryazhaetsya",
+    "obshaya"
+   ],
+   "hv": true
+  },
+  "preheater-webasto.md": {
+   "vehicles": [
+    "benzin",
+    "dizel",
+    "gibrid48",
+    "hev",
+    "phev",
+    "erev",
+    "ev"
+   ],
+   "symptoms": [
+    "podogrevatel",
+    "obshaya"
+   ],
+   "hv": false
+  },
+  "srs-vosstanovlenie.md": {
+   "vehicles": [
+    "benzin",
+    "dizel",
+    "gibrid48",
+    "hev",
+    "phev",
+    "erev",
+    "ev"
+   ],
+   "symptoms": [
+    "srs",
+    "obshaya"
+   ],
+   "hv": false
+  },
+  "klyuchi-dobavlenie.md": {
+   "vehicles": [
+    "benzin",
+    "dizel",
+    "gibrid48",
+    "hev",
+    "phev",
+    "erev",
+    "ev"
+   ],
+   "symptoms": [
+    "klyuchi",
+    "ne-zavoditsya",
+    "obshaya"
+   ],
+   "hv": false
+  },
+  "tnvd-mehanicheskie.md": {
+   "vehicles": [
+    "dizel"
+   ],
+   "symptoms": [
+    "tnvd",
+    "ne-zavoditsya",
+    "troitsya",
+    "glokhnet",
+    "tyaga-raskhod"
+   ],
+   "hv": false
+  },
+  "tnvd-vp44-elektronnye.md": {
+   "vehicles": [
+    "dizel"
+   ],
+   "symptoms": [
+    "tnvd",
+    "ne-zavoditsya",
+    "glokhnet",
+    "tyaga-raskhod",
+    "svyaz-can"
+   ],
+   "hv": false
+  },
+  "tnvd-remont-razborka.md": {
+   "vehicles": [
+    "dizel"
+   ],
+   "symptoms": [
+    "tnvd",
+    "ne-zavoditsya",
+    "tyaga-raskhod",
+    "obshaya"
+   ],
+   "hv": false
+  },
+  "datchiki-normy.md": {
+   "vehicles": [
+    "benzin",
+    "dizel",
+    "gibrid48",
+    "hev",
+    "phev",
+    "erev"
+   ],
+   "symptoms": [
+    "datchiki",
+    "troitsya",
+    "glokhnet",
+    "tyaga-raskhod",
+    "ne-zavoditsya",
+    "tnvd"
+   ],
+   "hv": false
+  },
+  "ispolnitelnye-mehanizmy.md": {
+   "vehicles": [
+    "benzin",
+    "dizel",
+    "gibrid48",
+    "hev",
+    "phev",
+    "erev"
+   ],
+   "symptoms": [
+    "datchiki",
+    "troitsya",
+    "glokhnet",
+    "ne-zavoditsya",
+    "tyaga-raskhod",
+    "tnvd",
+    "peregrev"
+   ],
+   "hv": false
+  },
+  "pribory-sng.md": {
+   "vehicles": [
+    "benzin",
+    "dizel",
+    "gibrid48",
+    "hev",
+    "phev",
+    "erev",
+    "ev"
+   ],
+   "symptoms": [
+    "datchiki",
+    "obshaya",
+    "ne-zavoditsya",
+    "svyaz-can"
+   ],
+   "hv": false
+  },
+  "oshibki-obd.md": {
+   "vehicles": [
+    "benzin",
+    "dizel",
+    "gibrid48",
+    "hev",
+    "phev",
+    "erev",
+    "ev"
+   ],
+   "symptoms": [
+    "oshibki",
+    "obshaya",
+    "ne-zavoditsya",
+    "troitsya",
+    "svyaz-can"
+   ],
+   "hv": false
+  },
+  "motorgenerator.md": {
+   "vehicles": [
+    "gibrid48",
+    "hev",
+    "phev",
+    "erev",
+    "ev"
+   ],
+   "symptoms": [
+    "motorgenerator",
+    "net-ready",
+    "tyaga-raskhod",
+    "peregrev",
+    "obshaya"
+   ],
+   "hv": true
+  },
+  "tipovye-uzly-postavshchiki.md": {
+   "vehicles": [
+    "benzin",
+    "dizel",
+    "gibrid48",
+    "hev",
+    "phev",
+    "erev",
+    "ev"
+   ],
+   "symptoms": [
+    "tipovye-uzly",
+    "datchiki",
+    "obshaya"
+   ],
+   "hv": false
+  },
+  "ebu-modeli-processory.md": {
+   "vehicles": [
+    "benzin",
+    "dizel",
+    "gibrid48",
+    "hev",
+    "phev",
+    "erev",
+    "ev"
+   ],
+   "symptoms": [
+    "ebu",
+    "ne-zavoditsya",
+    "svyaz-can",
+    "tyaga-raskhod",
+    "obshaya"
+   ],
+   "hv": false
+  },
+  "ebu-ne-polozhit.md": {
+   "vehicles": [
+    "benzin",
+    "dizel",
+    "gibrid48",
+    "hev",
+    "phev",
+    "erev",
+    "ev"
+   ],
+   "symptoms": [
+    "ebu",
+    "ne-zavoditsya",
+    "svyaz-can",
+    "obshaya"
+   ],
+   "hv": false
+  },
+  "ebu-s-razborki.md": {
+   "vehicles": [
+    "benzin",
+    "dizel",
+    "gibrid48",
+    "hev",
+    "phev",
+    "erev",
+    "ev"
+   ],
+   "symptoms": [
+    "ebu",
+    "ne-zavoditsya",
+    "klyuchi",
+    "svyaz-can",
+    "obshaya"
+   ],
+   "hv": false
+  },
+  "hv-bloki-bms-razborka.md": {
+   "vehicles": [
+    "gibrid48",
+    "hev",
+    "phev",
+    "erev",
+    "ev"
+   ],
+   "symptoms": [
+    "hv-bloki",
+    "net-ready",
+    "ne-zaryazhaetsya",
+    "ebu",
+    "obshaya"
+   ],
+   "hv": true
+  }
+ },
+ "symptoms": [
+  {
+   "id": "ne-zavoditsya",
+   "title": "Не заводится / нет запуска"
+  },
+  {
+   "id": "troitsya",
+   "title": "Троит, пропуски, неровная работа"
+  },
+  {
+   "id": "glokhnet",
+   "title": "Глохнет на ходу или на холостых"
+  },
+  {
+   "id": "tyaga-raskhod",
+   "title": "Нет тяги, большой расход"
+  },
+  {
+   "id": "net-zaryadki-12v",
+   "title": "Нет зарядки 12 В, разряжается батарея"
+  },
+  {
+   "id": "peregrev",
+   "title": "Перегрев, вентилятор, температура"
+  },
+  {
+   "id": "svyaz-can",
+   "title": "Ошибки связи, CAN, блоки не отвечают"
+  },
+  {
+   "id": "ne-zaryazhaetsya",
+   "title": "Не заряжается от сети (гибрид/электро)"
+  },
+  {
+   "id": "net-ready",
+   "title": "Нет готовности READY (гибрид/электро)"
+  },
+  {
+   "id": "podogrevatel",
+   "title": "Не работает предпусковой подогреватель"
+  },
+  {
+   "id": "srs",
+   "title": "SRS: подушки, восстановление после срабатывания"
+  },
+  {
+   "id": "klyuchi",
+   "title": "Ключи: добавление, полная потеря"
+  },
+  {
+   "id": "tnvd",
+   "title": "ТНВД: настройка, VP44, ремонт"
+  },
+  {
+   "id": "datchiki",
+   "title": "Датчики и исполнительные механизмы: нормы, катушки, РХХ"
+  },
+  {
+   "id": "oshibki",
+   "title": "Расшифровка ошибок OBD-II P/B/C/U"
+  },
+  {
+   "id": "motorgenerator",
+   "title": "Мотор-генератор: диагностика и ремонт"
+  },
+  {
+   "id": "tipovye-uzly",
+   "title": "Типовые узлы по поставщикам: Bosch, Denso, Valeo и другие"
+  },
+  {
+   "id": "ebu",
+   "title": "ЭБУ: модели, процессоры, чтение, тюнинг, бэкап"
+  },
+  {
+   "id": "hv-bloki",
+   "title": "BMS и HV-блоки: инвертор, DC-DC, OBC, VCU/HCU, разборка"
+  },
+  {
+   "id": "obshaya",
+   "title": "Общая проверка / другое"
+  }
+ ],
+ "vehicle_types": [
+  {
+   "id": "benzin",
+   "title": "ДВС бензин"
+  },
+  {
+   "id": "dizel",
+   "title": "ДВС дизель"
+  },
+  {
+   "id": "gibrid48",
+   "title": "Гибрид мягкий 48 В"
+  },
+  {
+   "id": "hev",
+   "title": "Гибрид полный HEV"
+  },
+  {
+   "id": "phev",
+   "title": "Гибрид подключаемый PHEV"
+  },
+  {
+   "id": "erev",
+   "title": "Гибрид последовательный EREV"
+  },
+  {
+   "id": "ev",
+   "title": "Электро"
+  }
+ ]
+}

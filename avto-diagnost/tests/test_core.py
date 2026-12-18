@@ -1,0 +1,194 @@
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from avto.core import (Protocol, extract_checklist, filter_methods,
+                       list_methods, load_catalog, search_methods, sections)
+
+
+class TestCatalog(unittest.TestCase):
+    def setUp(self):
+        self.catalog = load_catalog()
+        self.methods = list_methods(self.catalog)
+
+    def test_methods_exist(self):
+        self.assertGreaterEqual(len(self.methods), 10)
+
+    def test_hv_safety_first(self):
+        self.assertEqual(self.methods[0].filename, "hv-bezopasnost.md")
+
+    def test_filter_benzin_map(self):
+        found = filter_methods(self.methods, "benzin", "troitsya")
+        names = [m.filename for m in found]
+        self.assertIn("inzhektor-map.md", names)
+        self.assertNotIn("dizel-toplivo.md", names)
+        self.assertNotIn("ev-zaryadka.md", names)
+
+    def test_filter_ev_charge(self):
+        found = filter_methods(self.methods, "ev", "ne-zaryazhaetsya")
+        names = [m.filename for m in found]
+        self.assertIn("ev-zaryadka.md", names)
+        self.assertIn("hv-bezopasnost.md", names)
+
+    def test_search_map(self):
+        found = search_methods(self.methods, "MAP")
+        self.assertTrue(any(m.filename == "inzhektor-map.md" for m in found))
+
+
+class TestChecklist(unittest.TestCase):
+    def test_extract_from_check_section(self):
+        text = ("# T\n\n## Подготовка\n\n1. Не шаг\n\n"
+                "## Чек-лист\n\n1. Первый шаг\n   продолжение\n2. Второй шаг\n\n"
+                "## Итог\n\n1. Тоже не шаг\n")
+        steps = extract_checklist(text)
+        self.assertEqual(len(steps), 2)
+        self.assertIn("продолжение", steps[0])
+
+    def test_sections(self):
+        secs = sections("# T\n\nввод\n\n## Раздел\n\nтело\n")
+        self.assertEqual(secs[-1][0], "Раздел")
+
+
+class TestProtocol(unittest.TestCase):
+    def test_save_and_render(self):
+        proto = Protocol("ДВС бензин", "Троит", "Инжектор и MAP")
+        proto.add("Проверить MAP", "отклонение", "55 кПа на холостых")
+        proto.add("Проверить питание", "норма")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = proto.save(tmp)
+            text = path.read_text(encoding="utf-8")
+        self.assertIn("Отклонений найдено: 1", text)
+        self.assertIn("55 кПа", text)
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+class TestMethodTemplate(unittest.TestCase):
+    def setUp(self):
+        self.methods = list_methods(load_catalog())
+
+    def test_all_catalog_files_exist(self):
+        catalog = load_catalog()
+        names = {m.filename for m in self.methods}
+        for fn in catalog["methods"]:
+            self.assertIn(fn, names, fn)
+
+    def test_template_sections(self):
+        for m in self.methods:
+            text = m.text()
+            for sec in ("## Когда применять", "## Чек-лист",
+                        "## Типовые неисправности",
+                        "## Подтверждение перед заменой"):
+                self.assertIn(sec, text, f"{m.filename}: нет {sec}")
+            self.assertGreaterEqual(len(extract_checklist(text)), 4, m.filename)
+
+    def test_fuses_first(self):
+        basic = [m for m in self.methods if m.filename == "bazovye-proverki.md"][0]
+        text = basic.text().lower()
+        for word in ("предохранител", "под нагрузкой", "падение напряжения",
+                     "окисление", "почему сгорел"):
+            self.assertIn(word, text)
+
+    def test_battery_cell_norms(self):
+        bat = [m for m in self.methods if m.filename == "batarei-yacheyki.md"][0]
+        text = bat.text()
+        for word in ("NiMH", "LFP", "NMC", "разбежк"):
+            self.assertIn(word, text)
+
+    def test_erev_vehicle(self):
+        catalog = load_catalog()
+        self.assertIn("erev", [v["id"] for v in catalog["vehicle_types"]])
+        found = filter_methods(self.methods, "erev", "net-ready")
+        self.assertTrue(any(m.filename == "batarei-yacheyki.md" for m in found))
+
+
+class TestTnvdMethods(unittest.TestCase):
+    def setUp(self):
+        self.methods = list_methods(load_catalog())
+
+    def test_tnvd_filter_and_search(self):
+        found = filter_methods(self.methods, "dizel", "tnvd")
+        names = [m.filename for m in found]
+        for fn in ("tnvd-mehanicheskie.md", "tnvd-vp44-elektronnye.md",
+                   "tnvd-remont-razborka.md"):
+            self.assertIn(fn, names)
+        self.assertTrue(any(m.filename == "tnvd-vp44-elektronnye.md"
+                            for m in search_methods(self.methods, "VP44")))
+        self.assertTrue(any(m.filename == "tnvd-mehanicheskie.md"
+                            for m in search_methods(self.methods, "W123")))
+
+    def test_tnvd_content(self):
+        texts = {m.filename: m.text() for m in self.methods}
+        for word in ("момент начала подачи", "цикловая подача", "холостые",
+                     "максимальные обороты", "lda"):
+            self.assertIn(word, texts["tnvd-mehanicheskie.md"].lower())
+        for word in ("vp44", "psg", "электронная педаль", "датчик подъёма иглы"):
+            self.assertIn(word, texts["tnvd-vp44-elektronnye.md"].lower())
+        for word in ("разборка", "дефектовка", "стенд", "тест-план"):
+            self.assertIn(word, texts["tnvd-remont-razborka.md"].lower())
+
+
+class TestEbuMethods(unittest.TestCase):
+    def setUp(self):
+        self.methods = list_methods(load_catalog())
+
+    def test_ebu_filter_and_search(self):
+        found = filter_methods(self.methods, "dizel", "ebu")
+        names = [m.filename for m in found]
+        for fn in ("ebu-modeli-processory.md", "ebu-ne-polozhit.md"):
+            self.assertIn(fn, names)
+        self.assertTrue(any(m.filename == "ebu-modeli-processory.md"
+                            for m in search_methods(self.methods, "EDC17")))
+        self.assertTrue(any(m.filename == "ebu-ne-polozhit.md"
+                            for m in search_methods(self.methods, "контрольные суммы")))
+
+    def test_ebu_content(self):
+        texts = {m.filename: m.text() for m in self.methods}
+        main = texts["ebu-modeli-processory.md"].lower()
+        for word in ("tricore", "mpc5xx", "aurix", "bench", "bootmode",
+                     "virtual read", "полный бэкап", "можно тюнить",
+                     "с оговорками", "нельзя"):
+            self.assertIn(word, main)
+        brick = texts["ebu-ne-polozhit.md"].lower()
+        for word in ("нет полного бэкапа", "стабилизатор", "контрольная сумма",
+                     "чужая прошивка", "virtual read", "если блок уже положили"):
+            self.assertIn(word, brick)
+
+
+class TestEbuRazborka(unittest.TestCase):
+    def setUp(self):
+        self.methods = list_methods(load_catalog())
+
+    def test_razborka_filter_search_content(self):
+        found = filter_methods(self.methods, "benzin", "ebu")
+        self.assertIn("ebu-s-razborki.md", [m.filename for m in found])
+        self.assertTrue(any(m.filename == "ebu-s-razborki.md"
+                            for m in search_methods(self.methods, "разборки")))
+        text = [m for m in self.methods
+                if m.filename == "ebu-s-razborki.md"][0].text().lower()
+        for word in ("ставится сразу", "привязать", "eeprom",
+                     "не трогать", "кирпич", "component protection",
+                     "fbs4", "cas4"):
+            self.assertIn(word, text)
+
+
+class TestHvBlokiBms(unittest.TestCase):
+    def setUp(self):
+        self.methods = list_methods(load_catalog())
+
+    def test_hv_bloki_filter_search_content(self):
+        found = filter_methods(self.methods, "ev", "hv-bloki")
+        self.assertIn("hv-bloki-bms-razborka.md", [m.filename for m in found])
+        self.assertTrue(any(m.filename == "hv-bloki-bms-razborka.md"
+                            for m in search_methods(self.methods, "BMS")))
+        text = [m for m in self.methods
+                if m.filename == "hv-bloki-bms-razborka.md"][0].text().lower()
+        for word in ("bms", "инвертор", "dc-dc", "obc", "vcu/hcu",
+                     "с разборки", "привязать", "не трогать",
+                     "пиропатрон", "резольвер", "hv-безопасность"):
+            self.assertIn(word, text)
