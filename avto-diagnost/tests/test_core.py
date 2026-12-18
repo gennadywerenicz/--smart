@@ -343,3 +343,40 @@ class TestJournalSymptomOscCalcBuycheck(unittest.TestCase):
                      "пневма", "батарея", "поездка", "итог деньгами",
                      "журнал"):
             self.assertIn(word, text)
+
+
+class TestDopOborudovanieGbo(unittest.TestCase):
+    def setUp(self):
+        self.methods = list_methods(load_catalog())
+
+    def test_dop_filter_search_content(self):
+        found = filter_methods(self.methods, "benzin", "dop-oborudovanie")
+        names = [m.filename for m in found]
+        for fn in ("dop-signalizacii-avtozapusk.md",
+                   "dop-multimedia-kamery-svet-farkop.md",
+                   "dop-komfort-bezopasnost.md", "gbo-diagnostika.md"):
+            self.assertIn(fn, names)
+        found_gbo = filter_methods(self.methods, "benzin", "gbo")
+        self.assertIn("gbo-diagnostika.md",
+                      [m.filename for m in found_gbo])
+        for query, fn in (("StarLine", "dop-signalizacii-avtozapusk.md"),
+                          ("автозапуск", "dop-signalizacii-avtozapusk.md"),
+                          ("фаркоп", "dop-multimedia-kamery-svet-farkop.md"),
+                          ("парктроник", "dop-multimedia-kamery-svet-farkop.md"),
+                          ("TPMS", "dop-komfort-bezopasnost.md"),
+                          ("ГБО", "gbo-diagnostika.md"),
+                          ("Digitronic", "gbo-diagnostika.md")):
+            self.assertTrue(any(m.filename == fn for m in
+                                search_methods(self.methods, query)), query)
+        texts = {m.filename: m.text().lower() for m in self.methods}
+        for word in ("starline", "pandora", "автозапуск", "иммобилайзер",
+                     "метка", "gsm", "резервирование", "минусы", "нельзя"):
+            self.assertIn(word, texts["dop-signalizacii-avtozapusk.md"])
+        for word in ("магнитолы", "камера", "парктроник", "фаркоп",
+                     "13 pin", "led", "минусы", "нельзя"):
+            self.assertIn(word, texts["dop-multimedia-kamery-svet-farkop.md"])
+        for word in ("круиз", "tpms", "hud", "лебёдка", "плюсы", "минусы"):
+            self.assertIn(word, texts["dop-komfort-bezopasnost.md"])
+        for word in ("гбо", "lpg", "cng", "редуктор", "форсунки",
+                     "окупаемость", "запах", "нельзя"):
+            self.assertIn(word, texts["gbo-diagnostika.md"])
