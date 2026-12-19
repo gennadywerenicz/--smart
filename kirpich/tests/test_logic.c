@@ -7,7 +7,9 @@
 
 static measurement_t ok_cucumber(void)
 {
-    measurement_t m = { 1, 1, 75.0f, 24.0f, 25.0f, 70.0f, 3.9f, false, 0 };
+    measurement_t m = { 1, 1, 75.0f, 24.0f, 25.0f, 70.0f, 3.9f, false, 0,
+                        MEAS_VALID_MOISTURE | MEAS_VALID_SOIL_TEMP |
+                        MEAS_VALID_AIR | MEAS_VALID_BATTERY };
     return m;
 }
 
@@ -71,6 +73,26 @@ int main(void)
     /* Выбросы отбрасываются. */
     m = ok_cucumber(); m.soil_moist_pct = 150.0f;
     assert(!measurement_plausible(&m));
+
+    /* Отсутствующий датчик не роняет пакет и не даёт ложных алертов. */
+    m = ok_cucumber();
+    m.valid_mask &= ~MEAS_VALID_SOIL_TEMP;
+    m.soil_temp_c = -100.0f; /* DS18B20 не ответил */
+    assert(measurement_plausible(&m));
+    assert(evaluate_measurement(CULTURE_CUCUMBER, &m, 0).level == ALERT_GREEN);
+    m = ok_cucumber();
+    m.valid_mask &= ~MEAS_VALID_AIR;
+    m.air_temp_c = -100.0f; m.air_rh_pct = 0; /* SHT31 не ответил */
+    assert(measurement_plausible(&m));
+    assert(evaluate_measurement(CULTURE_CUCUMBER, &m, 0).kind != ALERT_FROST);
+    /* А влажность при живом датчике по-прежнему ловит сухость. */
+    m.soil_moist_pct = 55.0f;
+    a = evaluate_measurement(CULTURE_CUCUMBER, &m, 0);
+    assert(a.level == ALERT_RED && a.kind == ALERT_DRY);
+    m = ok_cucumber();
+    m.valid_mask &= ~MEAS_VALID_BATTERY;
+    m.battery_v = 0; /* нет делителя батареи */
+    assert(measurement_plausible(&m));
 
     printf("Все хост-тесты логики пройдены\n");
     return 0;

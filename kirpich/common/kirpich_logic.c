@@ -24,14 +24,15 @@ alert_t evaluate_measurement(culture_t culture, const measurement_t *m,
 {
     const culture_norm_t *n = &CULTURE_NORMS[culture];
 
-    /* Опасности первыми: они важнее норм культуры. */
-    if (m->air_temp_c < 2.0f)
+    /* Опасности первыми: они важнее норм культуры. Каждый канал
+     * оценивается только если его датчик ответил (valid_mask). */
+    if ((m->valid_mask & MEAS_VALID_AIR) && m->air_temp_c < 2.0f)
         return make_alert(ALERT_RED, ALERT_FROST, m->air_temp_c, 2.0f, 0);
-    if (m->air_temp_c > 35.0f)
+    if ((m->valid_mask & MEAS_VALID_AIR) && m->air_temp_c > 35.0f)
         return make_alert(ALERT_RED, ALERT_HEAT, m->air_temp_c, 0, 35.0f);
-    if (m->soil_moist_pct > 90.0f && overwater_hold_s >= 6u * 3600u)
+    if ((m->valid_mask & MEAS_VALID_MOISTURE) && m->soil_moist_pct > 90.0f && overwater_hold_s >= 6u * 3600u)
         return make_alert(ALERT_RED, ALERT_OVERWATER, m->soil_moist_pct, 0, 90.0f);
-    if (m->soil_moist_pct < n->moist_min - 10.0f)
+    if ((m->valid_mask & MEAS_VALID_MOISTURE) && m->soil_moist_pct < n->moist_min - 10.0f)
         return make_alert(ALERT_RED, ALERT_DRY, m->soil_moist_pct,
                           n->moist_min, n->moist_max);
 
@@ -44,23 +45,25 @@ alert_t evaluate_measurement(culture_t culture, const measurement_t *m,
             return make_alert(ALERT_RED, ALERT_PH_HIGH, m->ph, n->ph_min, n->ph_max);
     }
 
-    if (m->soil_moist_pct < n->moist_min)
+    if ((m->valid_mask & MEAS_VALID_MOISTURE) && m->soil_moist_pct < n->moist_min)
         return make_alert(ALERT_YELLOW, ALERT_MOIST_LOW, m->soil_moist_pct,
                           n->moist_min, n->moist_max);
-    if (m->soil_moist_pct > n->moist_max)
+    if ((m->valid_mask & MEAS_VALID_MOISTURE) && m->soil_moist_pct > n->moist_max)
         return make_alert(ALERT_YELLOW, ALERT_MOIST_HIGH, m->soil_moist_pct,
                           n->moist_min, n->moist_max);
-    if (m->soil_temp_c < n->temp_min)
+    if ((m->valid_mask & MEAS_VALID_SOIL_TEMP) && m->soil_temp_c < n->temp_min)
         return make_alert(ALERT_YELLOW, ALERT_TEMP_LOW, m->soil_temp_c,
                           n->temp_min, n->temp_max);
-    if (m->soil_temp_c > n->temp_max)
+    if ((m->valid_mask & MEAS_VALID_SOIL_TEMP) && m->soil_temp_c > n->temp_max)
         return make_alert(ALERT_YELLOW, ALERT_TEMP_HIGH, m->soil_temp_c,
                           n->temp_min, n->temp_max);
 
     /* Роса: точка росы в пределах 1.5 °C от температуры воздуха
      * и высокая влажность — лист мокрый, риск грибка. */
-    float dp = dew_point_c(m->air_temp_c, m->air_rh_pct);
-    if (m->air_rh_pct > 90.0f && (m->air_temp_c - dp) < 1.5f)
+    float dp = (m->valid_mask & MEAS_VALID_AIR)
+                   ? dew_point_c(m->air_temp_c, m->air_rh_pct) : 0.0f;
+    if ((m->valid_mask & MEAS_VALID_AIR) && m->air_rh_pct > 90.0f &&
+        (m->air_temp_c - dp) < 1.5f)
         return make_alert(ALERT_YELLOW, ALERT_DEW_RISK, dp, 0, 0);
 
     return make_alert(ALERT_GREEN, ALERT_NONE, 0, 0, 0);
@@ -95,11 +98,18 @@ float ph_from_raw(const ph_cal_t *cal, float raw, float solution_temp_c)
 
 bool measurement_plausible(const measurement_t *m)
 {
-    if (m->soil_moist_pct < 0.0f || m->soil_moist_pct > 100.0f) return false;
-    if (m->soil_temp_c < -30.0f || m->soil_temp_c > 70.0f) return false;
-    if (m->air_temp_c < -40.0f || m->air_temp_c > 70.0f) return false;
-    if (m->air_rh_pct < 0.0f || m->air_rh_pct > 100.0f) return false;
-    if (m->battery_v < 2.5f || m->battery_v > 5.0f) return false;
+    /* Проверяем только ответившие датчики. Отсутствующий датчик
+     * (нет флага) пакет не роняет: в поле отвалившийся DS18B20
+     * не должен глушить влажность и заморозок. */
+    if ((m->valid_mask & MEAS_VALID_MOISTURE) &&
+        (m->soil_moist_pct < 0.0f || m->soil_moist_pct > 100.0f)) return false;
+    if ((m->valid_mask & MEAS_VALID_SOIL_TEMP) &&
+        (m->soil_temp_c < -30.0f || m->soil_temp_c > 70.0f)) return false;
+    if ((m->valid_mask & MEAS_VALID_AIR) &&
+        (m->air_temp_c < -40.0f || m->air_temp_c > 70.0f ||
+         m->air_rh_pct < 0.0f || m->air_rh_pct > 100.0f)) return false;
+    if ((m->valid_mask & MEAS_VALID_BATTERY) &&
+        (m->battery_v < 2.5f || m->battery_v > 5.0f)) return false;
     if (m->ph_valid && (m->ph < 0.0f || m->ph > 14.0f)) return false;
     return true;
 }

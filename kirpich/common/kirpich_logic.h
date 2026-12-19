@@ -26,8 +26,26 @@ static const culture_norm_t CULTURE_NORMS[CULTURE_COUNT] = {
     { "Клубника", 5.5f, 6.5f, 65.0f, 75.0f, 18.0f, 25.0f },
 };
 
+/* Флаги наличия датчиков: отсутствующий датчик помечается флагом,
+ * а не роняет весь пакет. Пакет уходит с тем, что есть. */
+#define MEAS_VALID_MOISTURE  (1u << 0)  /* влажность почвы */
+#define MEAS_VALID_SOIL_TEMP (1u << 1)  /* температура почвы DS18B20 */
+#define MEAS_VALID_AIR       (1u << 2)  /* воздух SHT31: температура и влажность */
+#define MEAS_VALID_BATTERY   (1u << 3)  /* батарея через делитель */
+
+/* Маяк базы для поиска канала: база шлёт его broadcast на канале
+ * роутера, кирпич сканирует каналы, находит маяк и узнаёт канал
+ * и MAC базы. Ручная настройка роутера и вписывание MAC не нужны. */
+#define BAZA_BEACON_MAGIC 0x4B495250u  /* "KIRP" */
+typedef struct {
+    uint32_t magic;
+    uint8_t  channel;   /* канал Wi-Fi базы, он же канал ESP-NOW */
+    uint8_t  reserved[3];
+} baza_beacon_t;
+
 /* Одно измерение кирпича. ph_valid=false, пока pH не прислал pH-врач:
- * стеклянный электрод навсегда в землю не ставим. */
+ * стеклянный электрод навсегда в землю не ставим. valid_mask — какие
+ * датчики реально ответили, остальные поля не смотреть. */
 typedef struct {
     uint8_t  brick_id;
     uint32_t seq;           /* порядковый номер, для досылки из буфера */
@@ -38,6 +56,7 @@ typedef struct {
     float battery_v;
     bool  ph_valid;
     float ph;
+    uint8_t valid_mask;     /* MEAS_VALID_* по каждому датчику */
 } measurement_t;
 
 typedef enum {

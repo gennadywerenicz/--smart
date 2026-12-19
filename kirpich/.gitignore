@@ -1,0 +1,5 @@
+# Секреты базы: токен Telegram и пароль Wi-Fi только локально
+baza/main/config_local.h
+# Сборка ESP-IDF
+kirpich/build/
+baza/build/

@@ -90,7 +90,7 @@ static void handle_measurement(const measurement_t *m)
     b->seen = true;
     b->last = *m;
     uint32_t hold = 0;
-    if (m->soil_moist_pct > 90.0f) {
+    if ((m->valid_mask & MEAS_VALID_MOISTURE) && m->soil_moist_pct > 90.0f) {
         if (!b->alerts.overwater_since) b->alerts.overwater_since = now_s();
         hold = now_s() - b->alerts.overwater_since;
     } else {
@@ -98,12 +98,20 @@ static void handle_measurement(const measurement_t *m)
     }
     alert_t a = evaluate_measurement(b->culture, m, hold);
     if (alert_should_send(&b->alerts, &a, now_s())) {
-        char text[384];
-        snprintf(text, sizeof(text),
-                 "%s, кирпич %d: влажность %.0f%%, почва %.1f C, воздух %.1f C. %s",
+        char text[448];
+        char moist[64], soil[64], air[64];
+        if (m->valid_mask & MEAS_VALID_MOISTURE)
+            snprintf(moist, sizeof(moist), "влажность %.0f%%", m->soil_moist_pct);
+        else snprintf(moist, sizeof(moist), "влажность: нет датчика");
+        if (m->valid_mask & MEAS_VALID_SOIL_TEMP)
+            snprintf(soil, sizeof(soil), "почва %.1f C", m->soil_temp_c);
+        else snprintf(soil, sizeof(soil), "почва: нет датчика");
+        if (m->valid_mask & MEAS_VALID_AIR)
+            snprintf(air, sizeof(air), "воздух %.1f C", m->air_temp_c);
+        else snprintf(air, sizeof(air), "воздух: нет датчика");
+        snprintf(text, sizeof(text), "%s, кирпич %d: %s, %s, %s. %s",
                  CULTURE_NORMS[b->culture].name_ru, m->brick_id,
-                 m->soil_moist_pct, m->soil_temp_c, m->air_temp_c,
-                 alert_text(a.kind));
+                 moist, soil, air, alert_text(a.kind));
         telegram_send(text);
     }
 }
@@ -125,15 +133,24 @@ static void handle_command(int64_t chat, const char *text)
     }
     if (chat != s_chat_id) return; /* чужим не отвечаем */
     if (strcmp(text, "/status") == 0) {
-        char buf[640] = "";
+        char buf[1024] = "";
         for (int i = 0; i < MAX_BRICKS; i++) {
             if (!s_bricks[i].seen) continue;
-            char line[160];
-            snprintf(line, sizeof(line),
-                     "%s, кирпич %d: влажность %.0f%%, почва %.1f C, батарея %.2f В\n",
+            char line[224];
+            const measurement_t *l = &s_bricks[i].last;
+            char moist[64], soil[64], batt[64];
+            if (l->valid_mask & MEAS_VALID_MOISTURE)
+                snprintf(moist, sizeof(moist), "влажность %.0f%%", l->soil_moist_pct);
+            else snprintf(moist, sizeof(moist), "влажность: нет датчика");
+            if (l->valid_mask & MEAS_VALID_SOIL_TEMP)
+                snprintf(soil, sizeof(soil), "почва %.1f C", l->soil_temp_c);
+            else snprintf(soil, sizeof(soil), "почва: нет датчика");
+            if (l->valid_mask & MEAS_VALID_BATTERY)
+                snprintf(batt, sizeof(batt), "батарея %.2f В", l->battery_v);
+            else snprintf(batt, sizeof(batt), "батарея: нет датчика");
+            snprintf(line, sizeof(line), "%s, кирпич %d: %s, %s, %s\n",
                      CULTURE_NORMS[s_bricks[i].culture].name_ru, i,
-                     s_bricks[i].last.soil_moist_pct,
-                     s_bricks[i].last.soil_temp_c, s_bricks[i].last.battery_v);
+                     moist, soil, batt);
             strncat(buf, line, sizeof(buf) - strlen(buf) - 1);
         }
         telegram_send(buf[0] ? buf : "Кирпичей пока не слышно.");
@@ -225,9 +242,16 @@ void app_main(void)
     wifi_start();
     esp_now_init();
     esp_now_register_recv_cb(on_recv);
+    /* Broadcast-пир для маяка: кирпичи находят канал и MAC базы сами,
+     * роутер вручную настраивать не надо. */
+    static const uint8_t broadcast_mac[6] =
+        {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
+    esp_now_peer_info_t bpeer = { .channel = 0, .encrypt = false };
+    memcpy(bpeer.peer_addr, broadcast_mac, 6);
+    esp_now_add_peer(&bpeer);
     uint8_t mac[6];
     esp_wifi_get_mac(WIFI_IF_STA, mac);
-    ESP_LOGI(TAG, "MAC базы %02x:%02x:%02x:%02x:%02x:%02x — вписать в кирпич",
+    ESP_LOGI(TAG, "MAC базы %02x:%02x:%02x:%02x:%02x:%02x, кирпичи найдут её по маяку",
              mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
 
     gpio_config_t btn = { .pin_bit_mask = 1ULL << PIN_BIND_BUTTON,
@@ -238,7 +262,17 @@ void app_main(void)
     s_rx_queue = xQueueCreate(16, sizeof(measurement_t));
     measurement_t m;
     uint32_t last_poll = 0;
+    int64_t last_beacon_us = 0;
     while (1) {
+        /* Маяк каждые 400 мс на канале роутера. */
+        if (esp_timer_get_time() - last_beacon_us >= 400000) {
+            last_beacon_us = esp_timer_get_time();
+            uint8_t ch = 0;
+            wifi_second_chan_t second;
+            esp_wifi_get_channel(&ch, &second);
+            baza_beacon_t beacon = { .magic = BAZA_BEACON_MAGIC, .channel = ch };
+            esp_now_send(broadcast_mac, (const uint8_t *)&beacon, sizeof(beacon));
+        }
         if (xQueueReceive(s_rx_queue, &m, pdMS_TO_TICKS(200)) == pdTRUE)
             handle_measurement(&m);
         /* Кнопка привязки: одноразовый код на 5 минут в лог базы.
