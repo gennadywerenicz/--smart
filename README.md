@@ -1,5 +1,6 @@
 # СТОЛ-SMART G474+C3
 
+- [Список проектов](PROEKTY.md)
 - [Диагностика авто: обычное 12 В и электромобиль](avto/README.md)
 - [Учебник STM32G474: алгоритм, ADC, таймеры, прерывания, моторы 380 В](stm32g474-textbook/README.md)
 - [Следящая камера без ИИ на STM32G474](tracking-camera-no-ai/README.md)
