@@ -35,6 +35,7 @@ DC-шину сети, ключи, драйверы, HRTIM/TIM, dead time, изо
 | [02. FOC: математика и код](02-foc-matematika-kod.md) | Clarke, Park, обратный Park, SVPWM, min-max injection, PI, anti-windup, векторный лимит, feedforward, ослабление поля, MTPA, ASM, скольжение |
 | [03. Автоидентификация](03-avtoidentifikaciya.md) | Rs, Ld, Lq, тип PMSM/ASM, поток, пары полюсов, ноль датчика, резолвер, энкодер, Холлы, sensorless, профиль мотора |
 | [04. Ограничения и тесты](04-ogranicheniya-testy.md) | что «любой мотор» не обещает, аудит исходника, host/HIL/стенд, fault injection, приёмка |
+| [05. FOC на практике](05-foc-praktika-naladka.md) | контуры тока и скорости, измерение тока синхронно ШИМ, шунты, dead time компенсация, датчики, sensorless/HFI, six-step против FOC, cogging, лестница наладки, контрольные вопросы |
 | [examples/foc_math.h](examples/foc_math.h) | чистая математика без HAL и регистров |
 | [examples/foc_math.c](examples/foc_math.c) | Clarke/Park/SVPWM/PI/оценки параметров, комментарии по-русски |
 | [examples/test_foc_math.c](examples/test_foc_math.c) | host-тесты на синтетике |
