@@ -29,7 +29,7 @@ def is_back(text):
     return text in ("0", "назад", "q", "выход", "")
 
 
-def choose(title, items):
+def choose(title, items, footer=""):
     """Меню с постраничным выводом. items: [(подпись, значение), ...].
 
     Возвращает значение или None при возврате назад.
@@ -50,6 +50,8 @@ def choose(title, items):
             nav.append("p — предыдущая страница")
         nav.append("0 — назад")
         print("  " + ", ".join(nav))
+        if footer:
+            print(footer)
         answer = ask()
         if answer.lower() == "n" and start + PAGE < len(items):
             page += 1
@@ -243,7 +245,7 @@ def interactive(catalog):
             ("Поиск по названию, симптому, проблеме", "search"),
             ("Калькулятор себестоимости (яйцо, молоко, мясо)", "calc"),
             ("Журнал заметок", "journal"),
-        ])
+        ], footer="Идея: Геннадий Веренич · Реализация: Muse")
         if choice is None:
             print("До свидания.")
             return
