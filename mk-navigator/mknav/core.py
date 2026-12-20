@@ -17,6 +17,7 @@ SECTIONS = [
     "Железо: питание, защита, плата",
     "Структура программы",
     "Периферия и протоколы",
+    "Связь и интерфейс с ПК",
     "ТАУ и алгоритмы",
     "Надёжность",
     "Отладка и приёмка",
@@ -230,7 +231,8 @@ def decide_architecture(a):
         platform = "ESP32 (S3 — с запасом и USB, C3/C6 — дешевле и меньше)"
         reasons.append("Радио встроено, ESP-IDF даёт стек Wi-Fi/BLE, "
                        "OTA и файловую систему из коробки.")
-        nxt += ["vybor-esp32", "wifi-ble-espnow", "bootloader-ota"]
+        nxt += ["vybor-esp32", "wifi-ble-espnow", "interface-pc-telefon",
+                "mqtt-mosquitto", "bootloader-ota"]
         if precise:
             reasons.append("Точная аналоговая часть на ESP32 слабая: "
                            "внешний ADC по SPI/I2C или отдельный STM32.")
@@ -276,6 +278,7 @@ def decide_architecture(a):
                        "закладывать сразу.")
         need_info.append("need_info: нужен ли веб-интерфейс, Modbus TCP, "
                          "скорость 10/100 — от этого объём стека.")
+        nxt += ["interface-pc-telefon", "mqtt-mosquitto"]
     if a.get("update") == "ota":
         reasons.append("OTA: два банка/раздела, откат при неудаче, CRC или "
                        "подпись образа; обновление без отката — кирпич "
