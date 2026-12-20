@@ -1,0 +1,13 @@
+[Unit]
+Description=ПЕРИМЕТР v2 база
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/home/USER/perimetr-v2/perimetr2.sh run /home/USER/perimetr-v2/config.json
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

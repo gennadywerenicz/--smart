@@ -1,0 +1,28 @@
+{
+  "archive_dir": "~/perimetr-v2-archive",
+  "record_mode": "motion",
+  "pre_record_seconds": 15,
+  "post_record_seconds": 30,
+  "motion_merge_seconds": 60,
+  "motion_duty_cycle": 0.15,
+  "segment_seconds": 600,
+  "buffer_segment_seconds": 10,
+  "retention_days": 14,
+  "disk_free_min_gb": 20,
+  "motion_threshold": 0.02,
+  "alarm_cooldown_seconds": 120,
+  "armed": true,
+  "web_host": "127.0.0.1",
+  "web_port": 8765,
+  "web_token": "CHANGE_ME_LONG_RANDOM_STRING",
+  "telegram_token": "",
+  "telegram_chat_ids": [],
+  "cameras": [
+    {"name": "vorota", "rtsp_url": "rtsp://admin:ПАРОЛЬ@192.168.50.11:554/stream1",
+     "bitrate_mbps": 2.0, "enabled": true, "record_mode": "motion",
+     "motion_sources": ["node", "onvif", "frame"], "nodes": ["node1"]},
+    {"name": "dvor", "rtsp_url": "rtsp://admin:ПАРОЛЬ@192.168.50.12:554/stream1",
+     "bitrate_mbps": 2.0, "enabled": false, "record_mode": "motion",
+     "motion_sources": ["onvif", "frame"], "nodes": []}
+  ]
+}
