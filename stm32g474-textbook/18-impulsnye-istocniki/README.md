@@ -87,6 +87,8 @@ L = (Vin−Vout)·D / (ΔI·f) = 19·0,21 / (0,9·200000) ≈ 22 мкГн.
 - `06-obratnaya-svyaz-layout-otladka.md` — компенсация, TL431+оптрон,
   current mode и slope compensation, layout, первое включение,
   осциллограф, типовые взрывы и контрольные вопросы.
+- `07-vysokie-moschnosti-choppery-drayvery-igbt.md` — выше киловатта,
+  чопперы, драйверы затворов, IGBT/SiC/GaN, desat, параллельное включение.
 - `examples/smps_calc.py` — калькулятор ключевых формул с тестами.
 
 ## Безопасность сети 230 В — до схемы, а не после
