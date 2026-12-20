@@ -103,8 +103,15 @@ esp_err_t telegram_send_photo(const uint8_t *jpeg, size_t len,
 }
 
 /* --- Опрос команд: учебный разбор JSON без библиотеки ---
- * Ищем "update_id":N и "text":"/команда". Для боевого бота лучше cJSON,
- * но здесь важно показать механизм, а не тащить парсер ради пяти команд. */
+ * Идём по обновлениям ("update_id":N), в каждом ищем отправителя
+ * ("chat":{"id":N - в JSON Telegram это число, не строка) и команду
+ * ("text":"/команда"). Команду принимаем ТОЛЬКО от настроенного
+ * PERIMETR_TELEGRAM_CHAT_ID: иначе любой, кто напишет боту /vorota,
+ * откроет ворота. Чужие команды молча пропускаем (не отвечаем, чтобы
+ * не подтверждать чужому, что бот живой), но offset всё равно двигаем
+ * за них - иначе одна чужая команда зациклит опрос навсегда.
+ * Для боевого бота лучше cJSON, но здесь важно показать механизм,
+ * а не тащить парсер ради пяти команд. */
 static int64_t s_update_offset;
 
 typedef struct {
@@ -162,26 +169,46 @@ esp_err_t telegram_poll_command(char *cmd_out, size_t cmd_out_len)
         return err != ESP_OK ? err : ESP_ERR_NOT_FOUND;
     }
 
-    /* Двигаем offset за последний update_id, чтобы не читать одно и то же. */
+    /* Настроенный chat_id в menuconfig - строка, в ответе Telegram -
+     * число: приводим настройку к числу один раз и сравниваем числа.
+     * Нечисловая настройка даст 0, с настоящим chat_id он не совпадёт -
+     * команды просто не будут приниматься (закрыто, а не открыто). */
+    const long long own_chat_id =
+        strtoll(CONFIG_PERIMETR_TELEGRAM_CHAT_ID, NULL, 10);
+
+    err = ESP_ERR_NOT_FOUND;
     const char *p = body.buf;
     while ((p = strstr(p, "\"update_id\":")) != NULL) {
+        /* Двигаем offset за каждое обновление, своё и чужое, чтобы
+         * не читать одно и то же и не зациклиться на чужой команде. */
         long long id = strtoll(p + 12, NULL, 10);
         if (id + 1 > s_update_offset) {
             s_update_offset = id + 1;
         }
-        p += 12;
-    }
+        /* Граница этого обновления - следующее "update_id" или конец
+         * ответа: chat и text ищем только внутри, иначе команда
+         * склеится с отправителем соседнего обновления. */
+        const char *next = strstr(p + 12, "\"update_id\":");
+        const char *limit = next != NULL ? next : body.buf + body.len;
 
-    err = ESP_ERR_NOT_FOUND;
-    const char *text = strstr(body.buf, "\"text\":\"/");
-    if (text != NULL) {
-        text += 8;  /* начало "/команда" */
-        const char *end = strchr(text, '"');
-        if (end != NULL && (size_t)(end - text) < cmd_out_len) {
-            memcpy(cmd_out, text, end - text);
-            cmd_out[end - text] = '\0';
-            err = ESP_OK;
+        const char *chat = strstr(p, "\"chat\":{\"id\":");
+        const char *text = strstr(p, "\"text\":\"/");
+        if (chat != NULL && chat < limit && text != NULL && text < limit &&
+            strtoll(chat + 13, NULL, 10) == own_chat_id &&
+            err != ESP_OK) {
+            /* Своя команда: берём первую, остальные в этой выдаче
+             * пропадут вместе с offset - как и раньше, опрос частый. */
+            text += 8;  /* начало "/команда" */
+            const char *end = strchr(text, '"');
+            if (end != NULL && end < limit &&
+                (size_t)(end - text) < cmd_out_len) {
+                memcpy(cmd_out, text, end - text);
+                cmd_out[end - text] = '\0';
+                err = ESP_OK;
+            }
         }
+        /* Чужая команда: ничего не делаем и не отвечаем. */
+        p += 12;
     }
     free(body.buf);
     return err;

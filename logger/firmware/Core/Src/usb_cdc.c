@@ -14,13 +14,43 @@ static uint8_t rx_ring[RX_SIZE]; static volatile uint16_t rx_h=0,rx_t=0;
 static uint8_t rx_usb[64];
 static USBD_HandleTypeDef hUsb;
 static volatile bool tx_busy=false;
+static volatile uint16_t tx_inflight=0; /* байт в передаче: tx_t сдвигаем
+                                           только по завершении, иначе
+                                           писатель по кругу кольца
+                                           затрёт ещё не ушедшие байты */
 static volatile uint32_t tx_dropped=0;
+/* Запустить следующий кусок кольца, если передача свободна.
+ * Зовётся из UsbCdc_Write (главный цикл) и из cdc_tx_done (прерывание
+ * USB). Гонки между ними нет: пока идёт передача, tx_busy=true и
+ * Write сюда не входит; когда tx_busy=false, прерывания завершения
+ * быть не может - передавать нечего. Без вызова из cdc_tx_done хвост
+ * лога залипал: остаток кольца уходил только со следующим Write,
+ * а последняя строка потока могла не уйти вовсе. */
+static void tx_kick(void){
+    if(tx_busy||tx_h==tx_t) return;
+    /* Отправляем непрерывный кусок кольца */
+    uint16_t chunk=(tx_h>tx_t)?(tx_h-tx_t):(TX_SIZE-tx_t);
+    if(chunk>1024) chunk=1024;
+    USBD_CDC_SetTxBuffer(&hUsb,&tx_ring[tx_t],chunk);
+    if(USBD_CDC_TransmitPacket(&hUsb)==USBD_OK){
+        tx_busy=true; tx_inflight=chunk;
+    }
+    /* Не OK (endpoint занят/не готов): tx_t не трогаем, кусок
+     * попробует уйти со следующим Write или tx_done. */
+}
 static int8_t cdc_init(void){
+    /* (Пере)конфигурация хостом: прежняя передача, если оборвалась
+     * отключением кабеля, завершения уже не получит - сбрасываем
+     * состояние и недошедший хвост, иначе tx_busy залипнет навсегда. */
+    tx_busy=false; tx_inflight=0; tx_t=tx_h;
     USBD_CDC_SetTxBuffer(&hUsb,tx_ring,0);
     USBD_CDC_SetRxBuffer(&hUsb,rx_usb);
     return USBD_OK;
 }
-static int8_t cdc_deinit(void){ return USBD_OK; }
+static int8_t cdc_deinit(void){
+    tx_busy=false; tx_inflight=0; tx_t=tx_h;
+    return USBD_OK;
+}
 static int8_t cdc_control(uint8_t cmd,uint8_t *buf,uint16_t len){
     (void)cmd;(void)buf;(void)len; return USBD_OK;
 }
@@ -34,7 +64,14 @@ static int8_t cdc_receive(uint8_t *buf,uint32_t *len){
     return USBD_OK;
 }
 static int8_t cdc_tx_done(uint8_t *buf,uint32_t *len,uint8_t ep){
-    (void)buf;(void)len;(void)ep; tx_busy=false; return USBD_OK;
+    (void)buf;(void)len;(void)ep;
+    /* Кусок ушёл целиком (библиотека сама режет его на пакеты по 64
+     * и зовёт нас только в конце): освобождаем его место в кольце
+     * и сразу запускаем следующий - хвост лога не ждёт нового Write. */
+    tx_t=(uint16_t)((tx_t+tx_inflight)%TX_SIZE);
+    tx_inflight=0; tx_busy=false;
+    tx_kick();
+    return USBD_OK;
 }
 USBD_CDC_ItfTypeDef USBD_Interface_fops_FS={
  cdc_init,cdc_deinit,cdc_control,cdc_receive,cdc_tx_done};
@@ -50,15 +87,7 @@ void UsbCdc_Write(const uint8_t *data,uint32_t len){
         if(next==tx_t){ tx_dropped++; continue; }
         tx_ring[tx_h]=data[i]; tx_h=next;
     }
-    if(!tx_busy&&tx_h!=tx_t){
-        /* Отправляем непрерывный кусок кольца */
-        uint16_t chunk=(tx_h>tx_t)?(tx_h-tx_t):(TX_SIZE-tx_t);
-        if(chunk>1024) chunk=1024;
-        USBD_CDC_SetTxBuffer(&hUsb,&tx_ring[tx_t],chunk);
-        if(USBD_CDC_TransmitPacket(&hUsb)==USBD_OK){
-            tx_busy=true; tx_t=(uint16_t)((tx_t+chunk)%TX_SIZE);
-        }
-    }
+    tx_kick();
 }
 bool UsbCdc_ReadLine(char *out,uint32_t size){
     static char line[128]; static uint32_t n=0;

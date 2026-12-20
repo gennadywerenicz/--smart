@@ -1,4 +1,5 @@
 /* База ESP32-S3: ESP-NOW от кирпичей, Wi-Fi, Telegram по HTTPS.
+ * Идея: Геннадий Веренич · Реализация: Muse.
  * Прототип без отдельного сервера: бот живёт на базе, база онлайн.
  * Привязка по кнопке и одноразовому коду, не по постоянному коду. */
 #include <stdio.h>
@@ -120,6 +121,75 @@ static void handle_measurement(const measurement_t *m)
  * /ph НОМЕР ЗНАЧЕНИЕ — приём замера pH-врача (сам врач второй этап),
  * /cal4 СЫРОЕ и /cal7 СЫРОЕ — калибровка врача в две точки. */
 static ph_cal_t s_ph_cal;
+
+/* --- Состояние базы в NVS: переживает перезагрузку ---
+ * Сохраняем только то, что задаёт человек и что не протухает:
+ * привязанный chat, культуры кирпичей и калибровку pH. Последние
+ * измерения и антиспам НЕ сохраняем: антиспам считается от аптайма,
+ * после перезагрузки его времена бессмысленны, а старое измерение
+ * в /status выдавало бы себя за свежее. Кирпичи сами появятся по
+ * первому измерению, культура подхватится из NVS.
+ * Пишем в момент изменения (привязка, /brick, /cal4, /cal7), а не
+ * периодически: флеш не изнашивается, а свет могут выключить в
+ * любой момент. */
+#define STATE_NVS_NAMESPACE "kirpich"
+
+static void state_save(void)
+{
+    nvs_handle_t h;
+    if (nvs_open(STATE_NVS_NAMESPACE, NVS_READWRITE, &h) != ESP_OK) {
+        ESP_LOGW(TAG, "NVS не открылась, состояние не сохранено");
+        return;
+    }
+    uint8_t cultures[MAX_BRICKS];
+    for (int i = 0; i < MAX_BRICKS; i++)
+        cultures[i] = (uint8_t)s_bricks[i].culture;
+    esp_err_t err = nvs_set_i64(h, "chat_id", s_chat_id);
+    if (err == ESP_OK)
+        err = nvs_set_blob(h, "ph_cal", &s_ph_cal, sizeof(s_ph_cal));
+    if (err == ESP_OK)
+        err = nvs_set_blob(h, "cultures", cultures, sizeof(cultures));
+    if (err == ESP_OK)
+        err = nvs_commit(h);
+    if (err != ESP_OK)
+        ESP_LOGW(TAG, "Состояние в NVS не записалось: %s",
+                 esp_err_to_name(err));
+    nvs_close(h);
+}
+
+static void state_load(void)
+{
+    nvs_handle_t h;
+    if (nvs_open(STATE_NVS_NAMESPACE, NVS_READONLY, &h) != ESP_OK)
+        return; /* первый запуск: сохранять ещё нечего было */
+    int64_t chat = 0;
+    if (nvs_get_i64(h, "chat_id", &chat) == ESP_OK)
+        s_chat_id = chat;
+    ph_cal_t cal;
+    size_t len = sizeof(cal);
+    if (nvs_get_blob(h, "ph_cal", &cal, &len) == ESP_OK &&
+        len == sizeof(cal)) {
+        s_ph_cal = cal;
+        /* valid пересчитываем, а не верим записи: равные сырые точки
+         * дали бы деление на ноль в ph_from_raw. */
+        s_ph_cal.valid = s_ph_cal.raw_at_ph401 != 0 &&
+                         s_ph_cal.raw_at_ph700 != 0 &&
+                         s_ph_cal.raw_at_ph401 != s_ph_cal.raw_at_ph700;
+    }
+    uint8_t cultures[MAX_BRICKS];
+    len = sizeof(cultures);
+    if (nvs_get_blob(h, "cultures", cultures, &len) == ESP_OK &&
+        len == sizeof(cultures)) {
+        for (int i = 0; i < MAX_BRICKS; i++)
+            s_bricks[i].culture = cultures[i] < CULTURE_COUNT
+                                      ? (culture_t)cultures[i]
+                                      : CULTURE_CUCUMBER;
+    }
+    nvs_close(h);
+    if (s_chat_id)
+        ESP_LOGI(TAG, "Состояние из NVS: привязка и настройки на месте");
+}
+
 static void handle_command(int64_t chat, const char *text)
 {
     if (strncmp(text, "/bind ", 6) == 0) {
@@ -127,6 +197,7 @@ static void handle_command(int64_t chat, const char *text)
         if (s_bind_code && code == s_bind_code && now_s() < s_bind_expires) {
             s_chat_id = chat;
             s_bind_code = 0;
+            state_save(); /* привязка переживёт перезагрузку */
             telegram_send("База привязана. Кирпичи появятся сами.");
         }
         return;
@@ -161,6 +232,7 @@ static void handle_command(int64_t chat, const char *text)
             s_bricks[id].culture =
                 strcmp(name, "strawberry") == 0 ? CULTURE_STRAWBERRY
                                                 : CULTURE_CUCUMBER;
+            state_save();
             telegram_send("Культура кирпича изменена.");
         }
     } else if (strncmp(text, "/ph ", 4) == 0) {
@@ -174,12 +246,16 @@ static void handle_command(int64_t chat, const char *text)
         }
     } else if (strncmp(text, "/cal4 ", 6) == 0) {
         s_ph_cal.raw_at_ph401 = strtof(text + 6, NULL);
-        s_ph_cal.valid = s_ph_cal.raw_at_ph700 != 0;
+        s_ph_cal.valid = s_ph_cal.raw_at_ph700 != 0 &&
+                         s_ph_cal.raw_at_ph700 != s_ph_cal.raw_at_ph401;
+        state_save();
         telegram_send("Точка pH 4.01 записана.");
     } else if (strncmp(text, "/cal7 ", 6) == 0) {
         s_ph_cal.raw_at_ph700 = strtof(text + 6, NULL);
         s_ph_cal.cal_temp_c = 25.0f;
-        s_ph_cal.valid = s_ph_cal.raw_at_ph401 != 0;
+        s_ph_cal.valid = s_ph_cal.raw_at_ph401 != 0 &&
+                         s_ph_cal.raw_at_ph401 != s_ph_cal.raw_at_ph700;
+        state_save();
         telegram_send("Точка pH 7.00 записана.");
     }
 }
@@ -236,7 +312,16 @@ static void wifi_start(void)
 
 void app_main(void)
 {
-    nvs_flash_init();
+    /* NVS: если раздел переполнен или от другой версии IDF -
+     * стереть и инициализировать заново (стандартный приём IDF),
+     * иначе состояние молча не будет сохраняться. */
+    esp_err_t nvs_err = nvs_flash_init();
+    if (nvs_err == ESP_ERR_NVS_NO_FREE_PAGES ||
+        nvs_err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
+        nvs_flash_erase();
+        nvs_flash_init();
+    }
+    state_load(); /* привязка, культуры, калибровка pH с прошлого раза */
     esp_netif_init();
     esp_event_loop_create_default();
     wifi_start();
