@@ -1,0 +1,25 @@
+{
+  "name": "Сельхоз-справочник",
+  "short_name": "Сельхоз",
+  "description": "Животные, растения и деревенская база знаний РБ/РФ, поиск, журнал заметок и калькулятор себестоимости. Работает офлайн.",
+  "lang": "ru",
+  "start_url": ".",
+  "scope": ".",
+  "display": "standalone",
+  "background_color": "#121418",
+  "theme_color": "#121418",
+  "icons": [
+    {
+      "src": "icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ]
+}
