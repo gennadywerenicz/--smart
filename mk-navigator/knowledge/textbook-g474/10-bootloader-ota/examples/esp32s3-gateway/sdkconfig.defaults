@@ -1,0 +1,6 @@
+# Шлюз OTA для G474: ESP32-S3 только транспорт, решение о доверии
+# образу принимает G474. Секретов здесь нет: Wi-Fi и URL задаются
+# через menuconfig (sdkconfig не коммитить) или NVS.
+CONFIG_ESP_TLS_USING_MBEDTLS=y
+CONFIG_MBEDTLS_CERTIFICATE_BUNDLE=y
+CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_DEFAULT_FULL=y

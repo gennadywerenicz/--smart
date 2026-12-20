@@ -1,0 +1,14 @@
+# База знаний содержит заводские мануалы (RM0440, DS12288, ES0430,
+# PM0214, ESP32-S3/C3 TRM и datasheets, FreeRTOS Reference) и другую
+# импортированную документацию. В публичный репозиторий НЕ публиковать.
+data/knowledge.db
+data/*.db
+data/journal.jsonl
+
+# Импортированные мануалы файлами тоже не публиковать.
+manuals/
+data/manuals/
+*.pdf
+
+__pycache__/
+*.pyc
