@@ -1,6 +1,7 @@
 """Состояние базы и журнал событий."""
 import json
 import os
+import threading
 import time
 
 
@@ -12,6 +13,9 @@ class BaseState:
         self.gates = {}           # камера -> RecordingGate (режим motion)
         self.last_alarm = {}      # камера -> время последней тревоги
         self.events_path = os.path.join(cfg["archive_dir"], "events.jsonl")
+        # события движения приходят из главного цикла (inbox) и из
+        # frame-потоков камер: ворота и журнал трогаем под замком
+        self.motion_lock = threading.Lock()
 
     def log_event(self, kind, source, detail=""):
         os.makedirs(self.cfg["archive_dir"], exist_ok=True)

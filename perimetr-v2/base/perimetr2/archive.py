@@ -89,6 +89,43 @@ def segment_start_time(path):
     return time.mktime(tm)
 
 
+def latest_closed_segment(archive_dir, camera, now=None,
+                          closed_age_seconds=15):
+    """Последний закрытый сегмент архива камеры или None (для /clip).
+
+    Закрытый — файл, в который ffmpeg уже не пишет: размер больше
+    нуля и mtime не свежее closed_age_seconds. Пишущийся сегмент
+    ffmpeg трогает постоянно, его mtime свежий; резать клип из
+    открытого MP4 нельзя, у него ещё нет финального индекса.
+    Буфер .buffer не смотрим: клип — из архива, как обещано боту.
+    """
+    now = time.time() if now is None else now
+    cam_dir = os.path.join(archive_dir, camera)
+    if not os.path.isdir(cam_dir):
+        return None
+    best = None                     # (начало сегмента, mtime, путь)
+    for day in sorted(os.listdir(cam_dir)):
+        day_dir = os.path.join(cam_dir, day)
+        if not os.path.isdir(day_dir):
+            continue
+        for name in sorted(os.listdir(day_dir)):
+            if not SEGMENT_RE.match(name):
+                continue
+            path = os.path.join(day_dir, name)
+            try:
+                st = os.stat(path)
+            except OSError:
+                continue
+            if st.st_size == 0 or st.st_mtime > now - closed_age_seconds:
+                continue            # пустой или ещё пишется
+            start = segment_start_time(path)
+            key = (start if start is not None else st.st_mtime,
+                   st.st_mtime, path)
+            if best is None or key > best:
+                best = key
+    return best[2] if best else None
+
+
 def buffer_dir(archive_dir, camera):
     """Кольцевой буфер предыстории камеры внутри архива."""
     return os.path.join(archive_dir, ".buffer", camera)

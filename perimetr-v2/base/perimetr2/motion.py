@@ -6,9 +6,14 @@
              различить, и не зависит от картинки.
   2. onvif — события детекта самой камеры (ONVIF). Камера уже
              декодирует свой поток, базе это бесплатно.
-  3. frame — детект базой по серым кадрам подпотока. Запасной:
-             дождь, снег, паутина и ИК-подсветка дают ложные
-             срабатывания, и декодирование грузит мини-ПК.
+  3. frame — детект базой по серым кадрам. Работает из коробки:
+             база периодически берёт малый серый кадр с RTSP камеры
+             через ffmpeg (FrameMotionSource ниже). Честная цена:
+             второе RTSP-подключение к камере и декодирование на
+             базе; дождь, снег, паутина и ИК-подсветка дают ложные
+             срабатывания. Источники node/onvif в коде базы не живут:
+             их события приносит внешний производитель (шлюз узлов,
+             ONVIF-поллер) строками в events-inbox.jsonl.
 
 RecordingGate — конечный автомат одной камеры: событие движения
 открывает окно записи [событие - pre, последнее движение + post],
@@ -21,6 +26,7 @@ RecordingGate — конечный автомат одной камеры: со�
 события не теряется, а архив не пухнет постоянной записью.
 """
 import re
+import subprocess
 
 SOURCE_PRIORITY = {"node": 0, "onvif": 1, "frame": 2}
 
@@ -41,13 +47,16 @@ class MotionDetector:
         self.hold_seconds = hold_seconds
         self.prev = None
         self.last_motion_at = None
+        self.last_fraction = 0.0   # доля изменений последнего кадра
 
     def feed(self, frame, now):
         """Кадр на вход; True, если сейчас есть движение."""
         if self.prev is None:
             self.prev = frame
+            self.last_fraction = 0.0
             return False
         frac = changed_fraction(self.prev, frame)
+        self.last_fraction = frac
         self.prev = frame
         if frac >= self.threshold:
             self.last_motion_at = now
@@ -55,6 +64,78 @@ class MotionDetector:
         if self.last_motion_at is not None and now - self.last_motion_at <= self.hold_seconds:
             return True
         return False
+
+
+def frame_command(rtsp_url, width, height):
+    """Один малый серый кадр с RTSP в stdout: scale, gray, rawvideo.
+
+    Кадр — width*height байт, байт на пиксель. Декодируется при этом
+    весь поток камеры, scale режет уже после декодирования, поэтому
+    подпоток камеры (frame_rtsp_url в конфиге) заметно дешевле
+    основного. Второе подключение к камере: первое держит запись
+    в буфер, снимок тревоги открывает третье, короткое.
+    """
+    return [
+        "ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error",
+        "-rtsp_transport", "tcp", "-i", rtsp_url,
+        "-frames:v", "1",
+        "-vf", f"scale={width}:{height},format=gray",
+        "-f", "rawvideo", "-",
+    ]
+
+
+def grab_gray_frame(camera, width, height, timeout_seconds=10):
+    """Серый кадр камеры (bytes width*height) или None при ошибке."""
+    url = camera.get("frame_rtsp_url") or camera["rtsp_url"]
+    try:
+        result = subprocess.run(frame_command(url, width, height),
+                                capture_output=True,
+                                timeout=timeout_seconds)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if result.returncode != 0 or len(result.stdout) != width * height:
+        return None
+    return result.stdout
+
+
+class FrameMotionSource:
+    """Источник frame одной камеры: кадр -> MotionDetector -> движение.
+
+    poll_once(now): True — в этом кадре реальное движение (доля
+    изменений не ниже порога), False — кадр есть, движения нет,
+    None — кадр не получился (камера/поток недоступны). Хвост
+    hold_seconds детектора сюда не тащим: окно записи и его хвост
+    post_record_seconds ведёт RecordingGate, иначе событие тянулось
+    бы hold+post после последнего реального изменения.
+    grab_fn подменяется в тестах синтетическими кадрами.
+    """
+
+    def __init__(self, camera, threshold=0.02, width=160, height=90,
+                 timeout_seconds=10, grab_fn=None):
+        self.camera = camera
+        self.width = width
+        self.height = height
+        self.timeout_seconds = timeout_seconds
+        self.detector = MotionDetector(threshold=threshold,
+                                       hold_seconds=0)
+        self._grab = grab_fn or (
+            lambda: grab_gray_frame(camera, width, height,
+                                    timeout_seconds))
+
+    def poll_once(self, now):
+        frame = self._grab()
+        if frame is None or len(frame) != self.width * self.height:
+            return None
+        self.detector.feed(frame, now)
+        return self.detector.last_fraction >= self.detector.threshold
+
+
+def frame_cameras(cfg, camera_mode_fn):
+    """Камеры, которым положен frame-детект: режим motion и frame
+    в motion_sources. Остальным кадры не берём и камеру не грузим."""
+    return [cam for cam in cfg["cameras"]
+            if camera_mode_fn(cam, cfg) == "motion"
+            and "frame" in cam.get("motion_sources", ())]
 
 
 class RecordingGate:

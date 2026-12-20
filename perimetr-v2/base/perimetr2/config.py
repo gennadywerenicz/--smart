@@ -23,6 +23,13 @@ DEFAULTS = {
     "motion_merge_seconds": 60,       # близкие события — одно событие
     "motion_duty_cycle": 0.15,        # доля времени с движением, для расчёта архива
     "motion_threshold": 0.02,         # доля изменившихся пикселей кадра
+    # источник frame: база сама берёт малый серый кадр с RTSP камеры
+    # (второе подключение к камере, декодирование на базе)
+    "frame_interval_seconds": 2,      # как часто брать кадр для детекта
+    "frame_width": 160,               # размер серого кадра детекта
+    "frame_height": 90,
+    "frame_timeout_seconds": 10,      # сколько ждать кадр от камеры
+    "clip_max_seconds": 60,           # потолок длины клипа /clip
     "alarm_cooldown_seconds": 120,
     "events_inbox": "",               # JSONL от шлюза узлов/ONVIF; пусто — archive/events-inbox.jsonl
     "web_host": "127.0.0.1",
@@ -75,6 +82,17 @@ def validate(cfg):
         raise ConfigError("motion_duty_cycle вне (0..1]")
     if cfg["retention_days"] < 1:
         raise ConfigError("retention_days меньше суток")
+    if not (0 < cfg["motion_threshold"] <= 1):
+        raise ConfigError("motion_threshold вне (0..1]")
+    if not (1 <= cfg["frame_interval_seconds"] <= 60):
+        raise ConfigError("frame_interval_seconds вне 1..60")
+    if not (32 <= cfg["frame_width"] <= 640
+            and 32 <= cfg["frame_height"] <= 480):
+        raise ConfigError("frame_width/frame_height вне разумного")
+    if not (2 <= cfg["frame_timeout_seconds"] <= 60):
+        raise ConfigError("frame_timeout_seconds вне 2..60")
+    if not (5 <= cfg["clip_max_seconds"] <= 300):
+        raise ConfigError("clip_max_seconds вне 5..300")
     names = set()
     for cam in cfg["cameras"]:
         for key in ("name", "rtsp_url"):
@@ -98,6 +116,13 @@ def validate(cfg):
         # порядок в конфиге не важен: приоритет всегда node > onvif > frame
         cam["motion_sources"] = [s for s in MOTION_SOURCES if s in sources]
         cam.setdefault("nodes", [])   # id узлов C3, чьи PIR/герконы будят эту камеру
+        # необязательный подпоток для frame-детекта: декодировать
+        # малый поток дешевле, чем основной; пусто — берётся rtsp_url
+        cam.setdefault("frame_rtsp_url", "")
+        if cam["frame_rtsp_url"] and \
+                not cam["frame_rtsp_url"].startswith("rtsp://"):
+            raise ConfigError(
+                f"{cam['name']}: frame_rtsp_url должен начинаться с rtsp://")
     return cfg
 
 

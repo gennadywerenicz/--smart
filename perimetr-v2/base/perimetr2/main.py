@@ -13,9 +13,11 @@ import time
 from .archive import free_gb, promote_buffer, prune
 from .config import (camera_mode, gb_per_day, gb_per_day_continuous,
                      load_config, retention_estimate_days)
-from .motion import RecordingGate
+from .motion import (SOURCE_PRIORITY, FrameMotionSource, RecordingGate,
+                     frame_cameras)
 import json
-from .recorder import CameraRecorder, ffmpeg_available, take_snapshot
+from .recorder import (CameraRecorder, ffmpeg_available, make_clip,
+                       take_snapshot)
 from .state import BaseState
 from .telegram_bot import TelegramBot
 from .web import serve
@@ -49,6 +51,16 @@ def check(cfg):
     print(f"Для сравнения постоянная запись всех камер: "
           f"{gb_per_day_continuous(cfg['cameras']):.0f} ГБ/сутки")
     print(f"Telegram: {'настроен' if cfg['telegram_token'] else 'токена нет, тревоги только в журнал'}")
+    frame = frame_cameras(cfg, camera_mode)
+    if frame:
+        print(f"Детект по кадрам (frame) на базе: "
+              f"{', '.join(c['name'] for c in frame)}, кадр "
+              f"{cfg['frame_width']}x{cfg['frame_height']} каждые "
+              f"{cfg['frame_interval_seconds']} с, порог "
+              f"{cfg['motion_threshold']:.0%}; второе RTSP-подключение "
+              f"и декодирование на базе")
+    print("Источники node/onvif: события ждём в events-inbox.jsonl от "
+          "внешнего шлюза узлов/ONVIF-поллера, в базе их производителя нет")
     return 0
 
 
@@ -86,10 +98,126 @@ def handle_command(cfg, state, bot, chat_id, cmd, args):
         state.log_event("disarm", "telegram")
         bot.send_text("Охрана выключена")
     elif cmd == "/clip":
-        bot.send_text("клип: укажи камеру и секунды, например /clip 1 15; "
-                      "вырезка из архива в скелете базы — ближайший сегмент целиком")
+        handle_clip(cfg, bot, cameras, args)
     elif cmd == "/help":
         bot.send_text("/status /cameras /snap N /clip N сек /arm /disarm")
+
+
+# Потолок файла для Telegram Bot API — 50 МБ; клип больше не шлём,
+# честно говорим размер вместо молчаливой ошибки API.
+TELEGRAM_VIDEO_MAX_BYTES = 49 * 1024 * 1024
+
+
+def handle_clip(cfg, bot, cameras, args):
+    """/clip [камера] [секунды]: последние секунды последнего
+    закрытого сегмента архива камеры — видео в чат."""
+    if not cameras:
+        bot.send_text("клип: камер в конфиге нет")
+        return
+    cam_arg = args[0] if args else "1"
+    sec_arg = args[1] if len(args) > 1 else "15"
+    if not cam_arg.isdigit() or not 1 <= int(cam_arg) <= len(cameras):
+        bot.send_text(f"клип: камера — номер 1..{len(cameras)} "
+                      f"(список /cameras), например /clip 1 15")
+        return
+    if not sec_arg.isdigit() or int(sec_arg) < 1:
+        bot.send_text("клип: секунды — целое число, например /clip 1 15")
+        return
+    seconds = int(sec_arg)
+    if seconds > cfg["clip_max_seconds"]:
+        bot.send_text(f"клип: максимум {cfg['clip_max_seconds']} с "
+                      f"(clip_max_seconds в конфиге), попросил {seconds}")
+        return
+    cam = cameras[int(cam_arg) - 1]
+    clip_path, segment_or_reason = make_clip(cfg["archive_dir"],
+                                             cam["name"], seconds)
+    if clip_path is None:
+        bot.send_text(f"клип: {segment_or_reason}")
+        return
+    size = os.path.getsize(clip_path)
+    if size > TELEGRAM_VIDEO_MAX_BYTES:
+        bot.send_text(f"клип получился {size // 1048576} МБ, Telegram "
+                      f"ботом принимает до 50 МБ; файл остался на базе: "
+                      f"clips/{os.path.basename(clip_path)}")
+        return
+    caption = (f"{cam['name']}: последние до {seconds} с из сегмента "
+               f"{os.path.basename(os.path.dirname(segment_or_reason))}/"
+               f"{os.path.basename(segment_or_reason)}")
+    try:
+        sent = bot.send_video(clip_path, caption)
+    except Exception as exc:    # сеть/API: честно текстом, файл не теряем
+        bot.send_text(f"клип вырезан, но не отправился: {exc}; файл на "
+                      f"базе: clips/{os.path.basename(clip_path)}")
+        return
+    if sent:
+        os.unlink(clip_path)    # копия уже в Telegram, диск не пухнет
+    else:
+        bot.send_text(f"клип вырезан, но бот не настроен; файл на базе: "
+                      f"clips/{os.path.basename(clip_path)}")
+
+
+def handle_motion_event(cfg, state, bot, cam, source, kind="", now=None):
+    """Одно событие движения любой природы: ворота записи, журнал,
+    тревога со снимком. Общая логика для inbox (node/onvif) и
+    frame-детекта базы, чтобы тревоги не расходились по источникам."""
+    gate = state.gates.get(cam["name"])
+    if gate is None:
+        return None
+    with state.motion_lock:
+        res = gate.trigger(source, time.time() if now is None else now)
+        if res["ignored"]:
+            return res
+        if res["started"]:
+            state.log_event("motion", cam["name"],
+                            f"{source} {kind}".strip())
+        alarm = res["alarm"] and state.armed
+    if alarm:
+        snap = take_snapshot(cam, cfg["archive_dir"])
+        if snap:
+            bot.send_photo(snap, f"{cam['name']}: движение ({source})")
+        else:
+            bot.send_text(f"{cam['name']}: движение ({source})")
+    return res
+
+
+def frame_worker(cfg, state, bot, cam, stop_event):
+    """Поток frame-детекта одной камеры: малый серый кадр с RTSP
+    каждые frame_interval_seconds, движение — в те же ворота и
+    тревогу, что события inbox. Камера не отвечает — пауза растёт
+    (потолок 60 с), в журнал одна запись на серию сбоев, не спам."""
+    source = FrameMotionSource(
+        cam, threshold=cfg["motion_threshold"],
+        width=cfg["frame_width"], height=cfg["frame_height"],
+        timeout_seconds=cfg["frame_timeout_seconds"])
+    interval = cfg["frame_interval_seconds"]
+    failures = 0
+    while not stop_event.is_set():
+        started = time.time()
+        try:
+            motion = source.poll_once(started)
+        except Exception as exc:    # детект не роняет охрану
+            motion = None
+            if failures == 0:
+                state.log_event("frame_error", cam["name"], str(exc)[:200])
+        if motion is None:
+            if failures == 0:
+                state.log_event("frame_error", cam["name"],
+                                "кадр с RTSP не получился")
+            failures += 1
+            delay = min(60, interval * 2 ** failures)
+        else:
+            if failures:
+                state.log_event("frame_recovered", cam["name"])
+            failures = 0
+            if motion:
+                try:
+                    handle_motion_event(cfg, state, bot, cam, "frame",
+                                        now=started)
+                except Exception as exc:
+                    state.log_event("frame_error", cam["name"],
+                                    str(exc)[:200])
+            delay = max(0.0, interval - (time.time() - started))
+        stop_event.wait(delay)
 
 
 def poll_motion_inbox(cfg, state, bot, offset):
@@ -119,6 +247,8 @@ def poll_motion_inbox(cfg, state, bot, offset):
         except ValueError:
             continue
         source = ev.get("source", "node")
+        if source not in SOURCE_PRIORITY:
+            continue            # мусор в inbox не зацикливает обработку
         for cam in cfg["cameras"]:
             if camera_mode(cam, cfg) != "motion":
                 continue
@@ -127,21 +257,8 @@ def poll_motion_inbox(cfg, state, bot, offset):
             if ev.get("camera") is None and str(ev.get("node")) not in \
                     [str(n) for n in cam.get("nodes", [])]:
                 continue
-            gate = state.gates.get(cam["name"])
-            if gate is None:
-                continue
-            res = gate.trigger(source, time.time())
-            if res["ignored"]:
-                continue
-            if res["started"]:
-                state.log_event("motion", cam["name"],
-                                f"{source} {ev.get('kind', '')}".strip())
-            if res["alarm"] and state.armed:
-                snap = take_snapshot(cam, cfg["archive_dir"])
-                if snap:
-                    bot.send_photo(snap, f"{cam['name']}: движение ({source})")
-                else:
-                    bot.send_text(f"{cam['name']}: движение ({source})")
+            handle_motion_event(cfg, state, bot, cam, source,
+                                kind=str(ev.get("kind", "")))
     return offset
 
 
@@ -170,6 +287,14 @@ def run(cfg):
                                  cfg["segment_seconds"])
         state.recorders[cam["name"]] = rec
         rec.start()
+    # frame-детект из коробки: поток на камеру motion с frame в
+    # источниках; node/onvif по-прежнему ждут внешнего производителя
+    # событий в events-inbox.jsonl (шлюз узлов, ONVIF-поллер)
+    stop_event = threading.Event()
+    for cam in frame_cameras(cfg, camera_mode):
+        threading.Thread(target=frame_worker,
+                         args=(cfg, state, bot, cam, stop_event),
+                         daemon=True, name=f"frame-{cam['name']}").start()
     server = serve(cfg, state)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     print(f"База работает. Веб: http://{cfg['web_host']}:{cfg['web_port']}/")
@@ -180,18 +305,31 @@ def run(cfg):
         while True:
             now = time.time()
             for name, rec in state.recorders.items():
-                if not rec.alive():
-                    state.log_event("stream_lost", name)
+                # папки сегодня+завтра: ffmpeg папку дня сам не создаёт,
+                # без этого запись умирает, в т.ч. на переходе полночи
+                rec.ensure_dirs(now)
+                exit_info = rec.check_exit(now)
+                if exit_info is not None:
+                    code, delay, failures = exit_info
+                    state.log_event(
+                        "stream_lost", name,
+                        f"ffmpeg код {code}, падений подряд {failures}, "
+                        f"перезапуск через {delay} с, причина в "
+                        f"logs/{name}-ffmpeg.log")
                     if state.alarm_allowed(name):
-                        bot.send_text(f"Камера {name}: поток пропал, перезапускаю")
-                    rec.start()
+                        bot.send_text(f"Камера {name}: поток пропал "
+                                      f"(ffmpeg код {code}), перезапуск "
+                                      f"через {delay} с")
+                if rec.should_restart(now):
+                    rec.start(now)
             # окна записи по движению: перенос сегментов буфера в архив
             for cam in cfg["cameras"]:
                 gate = state.gates.get(cam["name"])
                 if gate is None:
                     continue
-                gate.tick(now)
-                keep_from, keep_until = gate.keep_window()
+                with state.motion_lock:
+                    gate.tick(now)
+                    keep_from, keep_until = gate.keep_window()
                 promote_buffer(cfg["archive_dir"], cam["name"],
                                keep_from, keep_until,
                                cfg["buffer_segment_seconds"], now=now,
@@ -213,6 +351,7 @@ def run(cfg):
     except KeyboardInterrupt:
         pass
     finally:
+        stop_event.set()
         for rec in state.recorders.values():
             rec.stop()
         server.shutdown()
