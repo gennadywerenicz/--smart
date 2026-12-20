@@ -19,7 +19,7 @@ from mknav import core, db
 EXIT_WORDS = {"0", "выход", "назад", "q", "quit", "exit"}
 
 
-def ask_choice(title, options, hint=""):
+def ask_choice(title, options, hint="", footer=""):
     print()
     print(title)
     if hint:
@@ -27,6 +27,8 @@ def ask_choice(title, options, hint=""):
     for i, opt in enumerate(options, 1):
         print(f"  {i}. {opt}")
     print("  0. Назад")
+    if footer:
+        print(footer)
     while True:
         raw = input("Выбери номер и нажми Enter: ").strip().lower()
         if raw in EXIT_WORDS:
@@ -468,7 +470,7 @@ def main():
             "Калькуляторы",
             "Журнал протоколов",
             "Матрица покрытия и честные границы",
-        ], hint="0 — выход")
+        ], hint="0 — выход", footer="Идея: Геннадий Веренич · Реализация: Muse")
         if idx is None:
             print("До связи. Устройство, от которого зависит моя "
                   "работоспособность, делай с запасом.")
