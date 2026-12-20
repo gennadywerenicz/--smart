@@ -50,7 +50,7 @@ main.py            терминальный интерфейс: меню, воп
 mknav/core.py      методики, поиск по методикам, протокол/журнал,
   |                мастер архитектуры, калькуляторы (без ввода-вывода в терминал)
 mknav/db.py        база знаний SQLite FTS5: импорт, чанки, поиск по базе
-methods/*.md       49 методик (данные, не код)
+methods/*.md       50 методик (данные, не код)
 knowledge/         встроенные текстовые материалы для базы (данные)
 data/              knowledge.db (база), journal.jsonl (журнал) — рабочие данные
 import_docs.py, import_from_mk_coder.py, build_db.py
@@ -78,10 +78,10 @@ mk-navigator/
     __init__.py            пустой маркер пакета (1 строка)
     core.py                ядро, 404 строки
     db.py                  база знаний, 397 строк
-  methods/                 49 методик .md, суммарно ~5735 строк
+  methods/                 50 методик .md
   knowledge/
     textbook-g474/         встроенный учебный материал, 213 файлов
-                           (подпапки 00-start … 16-bare-metal-g474 и др.)
+                           (подпапки 00-start … 17-jtag-otladka и др.)
     mk-coder/              22 файла .md встроенных знаний
   docs/
     INSTRUKCIYA.md         инструкция пользователя
@@ -427,7 +427,7 @@ alias mknav='python3 ~/mk-navigator/main.py'
 
 ## 6. Данные: методики и встроенные материалы
 
-### 6.1. Методики: 49 файлов в 9 разделах
+### 6.1. Методики: 50 файлов в 9 разделах
 
 Раздел методики задан мета-строкой в начале файла:
 
@@ -461,11 +461,11 @@ alias mknav='python3 ~/mk-navigator/main.py'
   `filtry`, `dvigateli-shim`.
 - **Надёжность — 3**: `watchdog-brownout-failsafe`, `bootloader-ota`,
   `logirovanie-diagnostika`.
-- **Отладка и приёмка — 7**: `zavisanie`, `hard-fault`,
+- **Отладка и приёмка — 8**: `jtag-otladka`, `zavisanie`, `hard-fault`,
   `plavayushie-neispravnosti`, `oscillyator-analizator`,
   `testirovanie-host-hil`, `proizvodstvo-seriya`, `priemka-serii`.
 
-Итого 2+5+5+8+8+6+5+3+7 = 49. Добавление методики: положить `.md` в
+Итого 2+5+5+8+8+6+5+3+8 = 50. Добавление методики: положить `.md` в
 `methods/` с мета-строкой, заголовком, разделами `## ` и чек-листом;
 перезапуск программы подхватит её в меню и поиске, а `build_db.py`
 добавит в базу знаний.

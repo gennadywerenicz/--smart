@@ -45,7 +45,7 @@
 OTA (слоты A/B, две копии bootinfo, pending/mark-valid, откат на
 Nucleo без внешней Flash, OTA по воздуху через ESP32-S3 шлюз).
 
-Модули 11–16 — «второй этаж», который нужен всем, но не в первый день:
+Модули 11–17 — «второй этаж», который нужен всем, но не в первый день:
 11 — память (стек, куча, PSRAM ESP32-S3, секции и линкер STM32,
 автомобильные ЭБУ), 12 — хранение и карты возможностей (NVS, ESP32-S3,
 G474, SDMMC против SPI slave), 13 — практика поиска (ESP-IDF
@@ -55,7 +55,10 @@ CubeG4/RM0440, HAL→LL→регистры на ADC), 14 — логика на C
 модуля), 15 — сборник приёмов из ТЗ-1…ТЗ-6 (интерполяция и цена
 деления, fixed-point, EMA, oversampling, гистерезис, FAULT, рампа,
 PID, debounce, DMA), 16 — bare-metal без CubeIDE (документы, лист
-регистров, startup, linker, сборка, прошивка, источники алгоритмов).
+регистров, startup, linker, сборка, прошивка, источники алгоритмов),
+17 — JTAG, SWD, загрузка и отладка (зонды, OpenOCD/GDB, SWO/ITM и ETM,
+ROM-загрузчики UART/DFU, RDP и option bytes, восстановление платы,
+отладка без отладчика).
 
 ## Навигатор приёмов
 
@@ -169,6 +172,9 @@ stm32g474-textbook/
     03-i2c-usart-nvic.md     TIMINGR, BRR, NVIC, EXTI/debounce
     04-startup-linker-sborka-proshivka.md startup, linker, OpenOCD
     05-istochniki-algoritmov.md ТАУ/PID/Smith/Kalman/feedforward
+  17-jtag-otladka/           JTAG/SWD, загрузка и отладка всеми способами
+    README.md                зонды, OpenOCD/GDB, SWO/ITM, ETM, DFU, RDP
+    examples/                openocd-g474.cfg, gdb-сессия, swo_itm.c
 ```
 
 ## Маршруты
