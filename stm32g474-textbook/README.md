@@ -45,7 +45,7 @@
 OTA (слоты A/B, две копии bootinfo, pending/mark-valid, откат на
 Nucleo без внешней Flash, OTA по воздуху через ESP32-S3 шлюз).
 
-Модули 11–17 — «второй этаж», который нужен всем, но не в первый день:
+Модули 11–18 — «второй этаж», который нужен всем, но не в первый день:
 11 — память (стек, куча, PSRAM ESP32-S3, секции и линкер STM32,
 автомобильные ЭБУ), 12 — хранение и карты возможностей (NVS, ESP32-S3,
 G474, SDMMC против SPI slave), 13 — практика поиска (ESP-IDF
@@ -58,7 +58,10 @@ PID, debounce, DMA), 16 — bare-metal без CubeIDE (документы, ли�
 регистров, startup, linker, сборка, прошивка, источники алгоритмов),
 17 — JTAG, SWD, загрузка и отладка (зонды, OpenOCD/GDB, SWO/ITM и ETM,
 ROM-загрузчики UART/DFU, RDP и option bytes, восстановление платы,
-отладка без отладчика).
+отладка без отладчика), 18 — импульсные источники питания (выбор
+топологии, buck/boost/SEPIC, flyback/forward, push-pull/полумост/мост/LLC,
+PFC и чопперы, сердечники и обмотки, снабберы и EMI, драйверы IGBT/SiC/GaN
+и desat, первый запуск без дыма).
 
 ## Навигатор приёмов
 
@@ -175,6 +178,12 @@ stm32g474-textbook/
   17-jtag-otladka/           JTAG/SWD, загрузка и отладка всеми способами
     README.md                зонды, OpenOCD/GDB, SWO/ITM, ETM, DFU, RDP
     examples/                openocd-g474.cfg, gdb-сессия, swo_itm.c
+  18-impulsnye-istocniki/    импульсные источники питания от выбора до отладки
+    README.md                карта топологий, мощности, безопасность сети
+    01..07-*.md              buck/boost/SEPIC, flyback/forward, мосты/LLC,
+                             магнитика, защита/EMI, обратная связь/layout,
+                             киловатты, чопперы, драйверы, IGBT/SiC/GaN
+    examples/                smps_calc.py калькулятор с тестами
 ```
 
 ## Маршруты
@@ -275,6 +284,8 @@ OpenOCD/ST-Link и библиография алгоритмов.
 | 14-logika-c | Логика на C: конфиг/состояние и enum, массивы с size_t count, SPSC ring на atomic с ёмкостью N, стек LIFO, guard clause, гистерезис, debounce, время с переполнением, state machine, wire-format пакета и шаблон модуля | `14-logika-c/examples/` |
 | 15-priemy | Сборник приёмов ТЗ-1…ТЗ-6 по симптому: интерполяция/цена деления, fixed-point, EMA/oversampling, гистерезис/мёртвая зона/FAULT, среднее против максимума, рампа, PID и настройка, state machine, debounce, указатели/касты/DMA, разбивка по файлам | `15-priemy/examples/` |
 | 16-bare-metal-g474 | Bare-metal без CubeIDE: datasheet/RM0440/errata/PM0214, карта памяти и CCM, лист регистров, RCC/GPIO MODER/AF/ADC/TIM, I2C TIMINGR/USART BRR/NVIC, startup/linker/CMSIS, сборка arm-none-eabi, прошивка OpenOCD/ST-Link, источники ТАУ/PID/Smith/Kalman/feedforward | — |
+| 17-jtag-otladka | JTAG/SWD, OpenOCD/GDB, SWO/ITM, DFU, RDP, восстановление | `17-jtag-otladka/examples/` |
+| 18-impulsnye-istocniki | ИИП: топологии, обмотки, сердечники, снабберы, EMI, драйверы, IGBT/SiC/GaN, desat, первый пуск | `18-impulsnye-istocniki/examples/` |
 
 Примеры — образцы фрагментов, не готовые прошивки: пины, AF, схема платы и
 безопасные состояния задаются проектом. Синтаксис проверен с заглушками LL,
