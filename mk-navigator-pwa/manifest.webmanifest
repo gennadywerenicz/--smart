@@ -1,0 +1,25 @@
+{
+  "name": "МК-Навигатор",
+  "short_name": "МК-Навигатор",
+  "description": "50 методик по микроконтроллерам, учебник STM32G474, чек-листы, мастер архитектуры, калькуляторы и журнал. Работает офлайн.",
+  "lang": "ru",
+  "start_url": ".",
+  "scope": ".",
+  "display": "standalone",
+  "background_color": "#121418",
+  "theme_color": "#121418",
+  "icons": [
+    {
+      "src": "icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ]
+}
