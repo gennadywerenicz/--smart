@@ -1,0 +1,36 @@
+/* Дашборд без фреймворка: крупные цели, контраст, тёмная тема.
+   Идея: Геннадий Веренич · Реализация: Muse */
+* { box-sizing: border-box; }
+body {
+  margin: 0; padding: 16px;
+  font-family: system-ui, sans-serif; font-size: 18px; line-height: 1.4;
+  background: #ffffff; color: #111111;
+}
+h1 { font-size: 28px; margin: 0 0 4px; }
+h2 { font-size: 20px; margin: 0 0 8px; }
+.link-state { margin: 0 0 16px; font-weight: 600; }
+.link-state.offline { color: #b00020; } /* дублируется текстом, не только цветом */
+.summary { font-size: 20px; font-weight: 600; margin-bottom: 16px; }
+.nodes { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+.card { border: 2px solid #555555; border-radius: 12px; padding: 14px; }
+.card.stale { border-color: #9a6a00; }
+.card.fault { border-color: #b00020; }
+.value { font-size: 40px; font-weight: 700; margin: 4px 0; }
+.age { margin: 0; color: #333333; }
+.card.fault .age { color: #b00020; font-weight: 700; }
+.command { margin-top: 24px; }
+.command-row { display: flex; gap: 12px; flex-wrap: wrap; }
+.big-btn {
+  min-width: 88px; min-height: 64px; /* палец в перчатке, не мышь */
+  font-size: 24px; font-weight: 700;
+  border: 2px solid #111111; border-radius: 12px;
+  background: #eef4ff; color: #111111; cursor: pointer;
+}
+.big-btn:focus-visible { outline: 4px solid #005fcc; outline-offset: 2px; }
+.big-btn:disabled { opacity: 0.5; cursor: wait; }
+@media (prefers-color-scheme: dark) {
+  body { background: #101418; color: #f2f2f2; }
+  .card { border-color: #9aa4ae; }
+  .age { color: #cfd6dd; }
+  .big-btn { background: #1d2a3a; color: #f2f2f2; border-color: #f2f2f2; }
+}

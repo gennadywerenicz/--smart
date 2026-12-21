@@ -45,7 +45,7 @@
 OTA (слоты A/B, две копии bootinfo, pending/mark-valid, откат на
 Nucleo без внешней Flash, OTA по воздуху через ESP32-S3 шлюз).
 
-Модули 11–33 — «второй этаж», который нужен всем, но не в первый день:
+Модули 11–46 — «второй этаж», который нужен всем, но не в первый день:
 11 — память (стек, куча, PSRAM ESP32-S3, секции и линкер STM32,
 автомобильные ЭБУ), 12 — хранение и карты возможностей (NVS, ESP32-S3,
 G474, SDMMC против SPI slave), 13 — практика поиска (ESP-IDF
@@ -96,7 +96,31 @@ SQLite и PostgreSQL на Debian, NoSQL и выбор; плюс API с кодо�
 копипаста: драйверы, параметры, пул, COPY, миграции, тесты),
 31 — контейнеры и их API (Docker и Podman, образ и Dockerfile,
 сети и тома, compose стеком, управление из Python по сокету,
-Debian-файлы, quadlet, диагностика и бэкап томов).
+Debian-файлы, quadlet, диагностика и бэкап томов), 32 —
+виртуализация (KVM/QEMU, VirtualBox, VMware, LXC/Incus, проброс и
+снимки), 33 — хранение, память, файловые системы и загрузчики
+(RAID/LVM/LUKS, UEFI/GRUB, бэкап, NAS, SSH, безопасность), 34 —
+серверные технологии (nginx/Apache, прокси, TLS, systemd, логи и
+развёртывание).
+
+Модули 35–46 — кирпичи сборки систем целиком: 35 — сборка системы
+(архитектура, контракты, версии, provisioning, время, офлайн,
+обновление парка, деградация), 36 — пользовательский интерфейс
+(веб-UI, дашборды, PWA, LVGL, мобильный клиент), 37 — видео
+(RTSP/ONVIF/ffmpeg, запись по движению, архив), 38 — встраиваемый
+Linux (Debian/Buildroot/Yocto/OpenWrt, device tree, read-only,
+watchdog, A/B), 39 — безопасность устройств и системы (угрозы,
+роли, mTLS, provisioning ключей, secure boot, отзыв), 40 —
+наблюдаемость и эксплуатация (Prometheus/Grafana, алерты, очереди,
+Ansible, SLO, runbook), 41 — промышленная автоматика (ПЛК/SCADA/HMI,
+CANopen, Modbus TCP, OPC UA, поле 4–20 мА, шкаф, безопасность машин,
+ретрофит), 42 — радио и связь глубже (USB-устройство, Ethernet на МК,
+LTE/NB-IoT, GNSS, Zigbee/Thread/Matter/LoRaWAN, выбор канала), 43 —
+DSP и сигналы (FFT/CMSIS-DSP, окна, биквады, Q15, I2S, DCMI), 44 —
+тепло, механика и корпус (радиаторы, вентиляция, кабель, IP,
+вибрация, материалы), 45 — энергетика объекта (солнце, инвертор,
+аккумулятор, генератор и АВР, ИБП, окупаемость), 46 — метрология и
+калибровка (погрешности, точки, эталоны, неопределённость, протокол).
 
 ## Навигатор приёмов
 
@@ -272,10 +296,22 @@ stm32g474-textbook/
   30-bazy-dannyh-api/       базы данных: скелет по ТЗ Вояк + API и код
   31-konteynery-api/        контейнеры: Docker/Podman, compose, API
   32-virtualizaciya/        виртуализация: KVM/QEMU, VirtualBox, VMware, LXC
-  34-servernye-tehnologii/  серверы: nginx/Apache, прокси, TLS, systemd, логи
   33-hranenie-faylovye-sistemy-zagruzchiki/
                              хранение и память: диски, ФС, RAID/LVM/LUKS,
                              GRUB/UEFI, бэкап Win/Linux, NAS, SSH, безопасность
+  34-servernye-tehnologii/  серверы: nginx/Apache, прокси, TLS, systemd, логи
+  35-sborka-sistemy-celikom/ сборка системы: контракты, версии, офлайн, парк
+  36-polzovatelskiy-interfeys/ веб-UI, дашборды, PWA, LVGL, мобильный клиент
+  37-video-rtsp-onvif-ffmpeg/ видео: RTSP/ONVIF, ffmpeg, движение, архив
+  38-vstraivaemy-linux/     Debian/Buildroot/Yocto/OpenWrt, DT, A/B, watchdog
+  39-bezopasnost-ustroystv-i-sistemy/ угрозы, mTLS, ключи, secure boot, отзыв
+  40-nablyudaemost-i-ekspluataciya/ Prometheus/Grafana, алерты, Ansible, SLO
+  41-promyshlennaya-avtomatika/ ПЛК/SCADA, CANopen, Modbus TCP, OPC UA, шкаф
+  42-radio-i-svyaz-glubzhe/ USB, Ethernet МК, LTE/GNSS, Zigbee/Thread/Matter
+  43-dsp-i-signaly/         FFT/CMSIS-DSP, биквады, Q15, I2S, DCMI
+  44-teplo-mehanika-korpus/ радиаторы, корпус, кабель, IP, вибрация
+  45-energetika-obekta/     солнце, инвертор, аккумулятор, генератор/АВР, ИБП
+  46-metrologiya-i-kalibrovka/ погрешности, калибровка, эталоны, протокол
 ```
 
 ## Маршруты
@@ -392,8 +428,21 @@ OpenOCD/ST-Link и библиография алгоритмов.
 | 30-bazy-dannyh-api | Базы данных: полный скелет по ТЗ Вояк (модель, нормализация, индексы, транзакции, SQLite/PostgreSQL на Debian, NoSQL, диагностика, практика) и API с копипастом (DB-API, параметры против инъекций, SQLite PRAGMA/executemany/бэкап, psycopg пул/RETURNING/COPY/savepoint, повторы 40001/40P01, ORM честно, миграции, тесты) | `30-bazy-dannyh-api/examples/` |
 | 31-konteynery-api | Контейнеры и API: namespaces/cgroups, Docker против Podman и rootless, Dockerfile и multi-stage, сети/тома/устройства /dev, compose с healthcheck, Engine API REST и Python docker SDK, Debian daemon.json/quadlet, диагностика по симптомам, бэкап томов | `31-konteynery-api/examples/` |
 | 32-virtualizaciya | Виртуализация: гипервизоры и выбор VM/LXC/контейнер, KVM/QEMU и virsh/virt-install копипастом, VirtualBox/VBoxManage, VMware/vmrun/ESXi, LXC/Incus, сеть NAT/мост/macvlan, проброс USB/PCI/GPU VFIO, снимки против бэкапа, Debian файлы и диагностика | `32-virtualizaciya/examples/` |
-| 34-servernye-tehnologii | Серверные технологии: цепочка DNS→порт→прокси→приложение, nginx и Apache на Debian, обратный прокси и заголовки, WebSocket, TLS и Let's Encrypt, systemd-сервис и таймеры, journald и access.log, мониторинг health, развёртывание с откатом и диагностика по симптомам | `34-servernye-tehnologii/examples/` |
 | 33-hranenie-faylovye-sistemy-zagruzchiki | Хранение, память и загрузчики: диски/разделы/GPT/SMART, ext4/btrfs/xfs/FAT и fstab по UUID, RAID/LVM/LUKS стеком, UEFI/GRUB/systemd-boot и восстановление через chroot, RAM/кэш/swap и технологии NAND/HDD, копирование и бэкап rsync/restic/robocopy в Linux и Windows, NAS/облака/rclone, SSH Debian с туннелями, безопасность и копии вне сети | `33-hranenie-faylovye-sistemy-zagruzchiki/examples/` |
+| 34-servernye-tehnologii | Серверные технологии: цепочка DNS→порт→прокси→приложение, nginx и Apache на Debian, обратный прокси и заголовки, WebSocket, TLS и Let's Encrypt, systemd-сервис и таймеры, journald и access.log, мониторинг health, развёртывание с откатом и диагностика по симптомам | `34-servernye-tehnologii/examples/` |
+
+| 35-sborka-sistemy-celikom | Сборка системы целиком: архитектура и контракты между узлами, версии протокола/прошивки/конфига/схемы, provisioning, время события/приёма/монотонное, офлайн-очереди и идемпотентность, обновление парка волнами, деградация при потере связи/сервера | `35-sborka-sistemy-celikom/examples/` |
+| 36-polzovatelskiy-interfeys | Пользовательский интерфейс: веб-UI без фреймворка и фреймворки честно, дашборды с возрастом данных, PWA и ловушка кэша, LVGL и меню автоматом, мобильный клиент, доступность и полевые условия | `36-polzovatelskiy-interfeys/examples/` |
+| 37-video-rtsp-onvif-ffmpeg | Видео: RTSP/ONVIF и отдельная сеть камер, H.264/H.265/MJPEG и битрейт, ffmpeg/ffprobe копипастом, запись по движению с пред/пост-буфером, расчёт архива и ротация, детект без ИИ и с ИИ, ночь/ИК/PoE, диагностика | `37-video-rtsp-onvif-ffmpeg/examples/` |
+| 38-vstraivaemy-linux | Встраиваемый Linux: Debian на мини-ПК/Pi против Buildroot/Yocto/OpenWrt по цене входа, свой образ, device tree, GPIO/I2C/SPI/UART из Linux, read-only корень и overlay, watchdog, обновление A/B и восстановление, real-time честно | `38-vstraivaemy-linux/examples/` |
+| 39-bezopasnost-ustroystv-i-sistemy | Безопасность устройств и системы: модель угроз, пользователи/роли/OAuth/JWT честно, сертификаты и mTLS, provisioning ключей, secure boot и подпись прошивки, секреты и secure element, отзыв устройства, физическая защита, CRA обзорно | `39-bezopasnost-ustroystv-i-sistemy/examples/` |
+| 40-nablyudaemost-i-ekspluataciya | Наблюдаемость и эксплуатация: метрики/логи/трейсы, Prometheus/Grafana, алертинг с гистерезисом, очереди MQTT/Redis, Ansible и healthchecks, SLO, эксплуатация парка, runbook | `40-nablyudaemost-i-ekspluataciya/examples/` |
+| 41-promyshlennaya-avtomatika | Промышленная автоматика: ПЛК/SCADA/HMI, CANopen, Modbus TCP, OPC UA, EtherCAT/PROFINET обзорно, поле 4–20 мА/0–10 В/24 В, шкаф, безопасность машин, ретрофит с FAT/SAT и откатом | `41-promyshlennaya-avtomatika/examples/` |
+| 42-radio-i-svyaz-glubzhe | Радио и связь глубже: USB-устройство CDC/HID/MSC/DFU, Ethernet W5500 против MAC+PHY, LTE Cat-M1/NB-IoT и GNSS, Zigbee/Thread/Matter/LoRaWAN, таблица выбора канала по дальности, потреблению и цене владения | `42-radio-i-svyaz-glubzhe/examples/` |
+| 43-dsp-i-signaly | DSP и сигналы: FFT и окна, утечка и алиасинг, CMSIS-DSP, FIR/IIR и биквады RBJ, Q15/Q31 и нагрузка в тактах, аудио I2S/SAI, камера DCMI честно, практикум измерений и Гёрцель | `43-dsp-i-signaly/examples/` |
+| 44-teplo-mehanika-korpus | Тепло, механика и корпус: тепловая цепь и радиатор цифрами, вентиляция и точка росы, кабель и разъёмы, IP и герметичность, вибрация/крепёж/материалы, сквозной расчёт и протокол замера | `44-teplo-mehanika-korpus/examples/` |
+| 45-energetika-obekta | Энергетика объекта: баланс энергии и критические нагрузки, солнце и инвертор, аккумулятор и ИБП, генератор и АВР, защита и заземление обзорно, честная окупаемость и схемы словами | `45-energetika-obekta/examples/` |
+| 46-metrologiya-i-kalibrovka | Метрология и калибровка: измерительная цепь и бюджет погрешностей, калибровка по точкам и МНК, подручные эталоны и прослеживаемость, неопределённость k=2, протокол as-found/as-left и честная подпись | `46-metrologiya-i-kalibrovka/examples/` |
 
 Примеры — образцы фрагментов, не готовые прошивки: пины, AF, схема платы и
 безопасные состояния задаются проектом. Синтаксис проверен с заглушками LL,
