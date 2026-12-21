@@ -8,7 +8,7 @@
 #include "rc_logic.h"
 
 /* Роли (задаются в CMakeLists каждого проекта, не здесь):
- * RC_ROLE_TX, RC_ROLE_RX, RC_ROLE_BRIDGE, RC_ROLE_RELAY */
+ * RC_ROLE_TX, RC_ROLE_RX, RC_ROLE_BRIDGE, RC_ROLE_RELAY, RC_ROLE_BRIDGE_CB */
 
 /* --- Пара и привязка --- */
 #define RC_DEFAULT_PAIR_ID   0x52430001u  /* смени на свой или привяжи кнопкой */
@@ -75,6 +75,52 @@
   static const int RC_LORA_CS[4]   = {7, 10, 20, 21};
   static const int RC_LORA_RST[4]  = {3, 1,  0,  2};
   static const int RC_LORA_DIO0[4] = {18, 19, -1, -1}; /* 3/4-й модуль: опросом */
+#endif
+
+/* --- CB-мост 27 МГц (bridge-cb, docs/07) ---
+ * Заводская CB-станция на каждом конце моста, её ВЧ-часть не трогаем:
+ * C3 жмёт PTT через оптопару и гонит тоны AFSK 1200 бод в микрофонный
+ * вход, слушает выход динамика/наушников через АЦП. Посылка ~0.53 с,
+ * поэтому темпы и failsafe у CB свои, не как у ESP-NOW. */
+#ifndef RC_ENABLE_CB
+#define RC_ENABLE_CB         0     /* bridge-cb ставит 1 в своём CMakeLists */
+#endif
+/* Профиль CB для TX/RX за мостом (tx-c3-cb / rx-c3-cb ставят 1):
+ * RX держит выходы дольше, TX дольше считает телеметрию свежей. */
+#ifndef RC_CB_PROFILE
+#define RC_CB_PROFILE        0
+#endif
+#define RC_CB_HOLD_MS        10000 /* держать последние значения ~10 с */
+#define RC_CB_FAILSAFE_MS    15000 /* дальше — preset RC_FAILSAFE_MASK */
+#define RC_CB_RECOVER_FRAMES 2     /* валидных CB-кадров для возврата в OK */
+#define RC_TLM_FRESH_MS      (RC_CB_PROFILE ? 15000 : 1000) /* светодиод TX */
+
+#define RC_CB_PREAMBLE_MS    250   /* преамбула AFSK: шумодав должен проснуться */
+#define RC_CB_PTT_LEAD_MS    100   /* PTT нажат, тонов ещё нет: передатчик встал */
+#define RC_CB_PTT_TAIL_MS    50    /* тоны кончились, PTT ещё держим */
+#define RC_CB_REPEATS        3     /* повторов изменённой команды до ACK */
+#define RC_CB_REPEAT_GAP_MS  700   /* пауза между повторами (слушаем ACK) */
+#define RC_CB_REFRESH_MS     4000  /* повтор неизменной маски: живость для RX */
+#define RC_CB_TLM_PERIOD_MS  10000 /* телеметрия через CB, если входы не менялись */
+#define RC_CB_SOURCE_FRESH_MS 3000 /* источник по ESP-NOW молчит дольше — не шлём */
+#define RC_CB_ACK_DELAY_MS   300   /* пауза перед ACK: собрать свежую телеметрию RX */
+#define RC_CB_MAX_DEFER_MS   20000 /* канал занят голосом дольше — шлём всё равно */
+/* Порог «канал занят» по RMS звука с выхода станции, в отсчётах АЦП (12 бит).
+ * Подбирается на стенде: шумодав закрыт — тишина заметно ниже порога,
+ * голос/тоны — заметно выше. Слишком низкий порог = мост вечно ждёт. */
+#define RC_CB_BUSY_RMS_RAW   100
+#define RC_CB_PTT_ACTIVE_HIGH 1    /* 1: GPIO=1 включает оптопару PTT */
+
+/* Пины CB-моста. Звук TX — LEDC-тон через RC-фильтр и делитель в
+ * микрофонный вход; звук RX — АЦП со смещением в полпитания, docs/07. */
+#if defined(CONFIG_IDF_TARGET_ESP32S3)
+  #define RC_CB_PTT_GPIO       21
+  #define RC_CB_AUDIO_TX_GPIO  14
+  #define RC_CB_AUDIO_ADC_CH   0   /* GPIO1 */
+#else /* ESP32-C3 */
+  #define RC_CB_PTT_GPIO       10
+  #define RC_CB_AUDIO_TX_GPIO  7
+  #define RC_CB_AUDIO_ADC_CH   0   /* GPIO0 */
 #endif
 
 /* --- Передатчик: дискретные входы ---

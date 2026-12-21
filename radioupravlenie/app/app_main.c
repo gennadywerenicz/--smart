@@ -2,6 +2,7 @@
  *   RC_ROLE_TX     передатчик: дискретные входы -> CONTROL, принимает телеметрию
  *   RC_ROLE_RX     приёмник: CONTROL -> дискретные выходы, шлёт телеметрию
  *   RC_ROLE_BRIDGE мост: ESP-NOW <-> LoRa (1..4 модуля), телеметрия тоже
+ *   RC_ROLE_BRIDGE_CB мост: ESP-NOW <-> CB 27 МГц (заводская станция, AFSK)
  *   RC_ROLE_RELAY  чистый ретранслятор ESP-NOW (дальность цепочкой узлов)
  * Минимум без LoRa: TX-C3 + RX-C3 по ESP-NOW, обратная связь обязательна.
  * Любой узел с RC_RELAY_ENABLE пересылает чужие кадры своей пары дальше:
@@ -30,6 +31,10 @@
 #include "driver/spi_master.h"
 #include "lora_sx127x.h"
 #endif
+#if RC_ENABLE_CB
+#include "rc_cb.h"
+#include "cb_radio.h"
+#endif
 
 static const char *TAG = "rc";
 static uint32_t now_ms(void) { return (uint32_t)(esp_timer_get_time() / 1000); }
@@ -41,6 +46,8 @@ static uint8_t  s_my_addr =
     RC_ADDR_TX;
 #elif defined(RC_ROLE_RX)
     RC_ADDR_RX;
+#elif defined(RC_ROLE_BRIDGE_CB)
+    RC_ADDR_BRIDGE0 + 1;
 #else
     RC_ADDR_BRIDGE0;
 #endif
@@ -59,6 +66,9 @@ typedef struct {
     uint8_t src_mac[6];
     int8_t  rssi;
     uint8_t via_lora;   /* 0 = ESP-NOW, иначе номер LoRa-модуля + 1 */
+    uint8_t via_cb;     /* 1 = пришёл по CB-мосту (уже переведён в полный кадр) */
+    uint8_t cb_type;    /* RC_CB_* исходного CB-кадра, если via_cb */
+    uint16_t cb_aux;    /* aux исходного CB-кадра (флаги/батарея) */
 } rx_item_t;
 static QueueHandle_t s_rx_q;
 
@@ -293,7 +303,7 @@ static void tx_task(void *arg)
         }
 #endif
         /* Светодиод: горит = телеметрия свежая (<1 с), мигает = нет связи */
-        gpio_set_level(RC_LED_GPIO, (t - s_last_tlm_ms < 1000) ? 1 : ((t / 250) % 2));
+        gpio_set_level(RC_LED_GPIO, (t - s_last_tlm_ms < RC_TLM_FRESH_MS) ? 1 : ((t / 250) % 2));
         vTaskDelay(pdMS_TO_TICKS(RC_CONTROL_PERIOD_MS));
     }
 }
@@ -302,7 +312,14 @@ static void tx_task(void *arg)
 /* ---------- приёмник ---------- */
 #if defined(RC_ROLE_RX)
 static rc_failsafe_t s_fs;
-static const rc_failsafe_cfg_t FS_CFG = { RC_HOLD_MS, RC_FAILSAFE_MS, RC_RECOVER_FRAMES };
+/* За CB-мостом кадры редкие (~0.53 с посылка): профиль HOLD ~10 с,
+ * иначе RX дёргал бы выходы в preset между посылками. */
+static const rc_failsafe_cfg_t FS_CFG =
+#if RC_CB_PROFILE
+    { RC_CB_HOLD_MS, RC_CB_FAILSAFE_MS, RC_CB_RECOVER_FRAMES };
+#else
+    { RC_HOLD_MS, RC_FAILSAFE_MS, RC_RECOVER_FRAMES };
+#endif
 static uint16_t s_rx_ch[RC_MAX_CHANNELS];
 static uint16_t s_last_seq;
 static bool s_seq_valid;
@@ -393,6 +410,236 @@ static void rx_task(void *arg)
 }
 #endif /* RX */
 
+/* ---------- CB-мост: ESP-NOW <-> CB 27 МГц ----------
+ * Два таких узла: один у TX, второй у RX (docs/07). ESP-NOW сторона
+ * живёт на 50 Гц, CB посылка ~0.53 с, поэтому мост не пересылает
+ * каждый кадр, а держит последнее состояние и шлёт по расписанию:
+ * изменённая маска — срочно, до 3 повторов, пока не придёт ACK;
+ * неизменная — refresh раз в RC_CB_REFRESH_MS, пока TX жив по
+ * ESP-NOW (иначе дальний RX никогда не уйдёт в failsafe);
+ * телеметрия обратно — при изменении входов срочно, иначе редко.
+ * Полудуплекс: перед передачей слушаем канал, голос не перебиваем. */
+#if RC_ENABLE_CB
+#include "freertos/semphr.h"
+
+typedef struct {
+    /* управление TX -> RX */
+    bool     have_control;
+    uint16_t control_mask;
+    uint16_t control_seq;
+    uint32_t control_espnow_ms;   /* когда последний раз видели TX по ESP-NOW */
+    uint32_t control_cb_send_ms;  /* когда последний раз слали в CB */
+    int      repeats_left;        /* повторов изменённой маски до ACK */
+    uint32_t next_repeat_ms;
+    /* телеметрия RX -> TX */
+    bool     have_tlm;
+    uint16_t tlm_inputs;
+    uint16_t tlm_batt_mv;
+    uint16_t tlm_seq;
+    uint32_t tlm_espnow_ms;
+    uint32_t tlm_cb_send_ms;
+    bool     tlm_urgent;          /* входы-датчики изменились */
+    /* ACK на принятую по CB команду */
+    bool     ack_pending;
+    uint16_t ack_seq;
+    uint32_t ack_due_ms;
+    /* привязка через CB */
+    bool     bind_pending;
+    uint32_t bind_pair;
+    uint16_t bind_seq;
+} cb_bridge_state_t;
+
+static cb_bridge_state_t s_cb;
+static SemaphoreHandle_t s_cb_mutex;
+
+static void cb_lock(void)   { xSemaphoreTake(s_cb_mutex, portMAX_DELAY); }
+static void cb_unlock(void) { xSemaphoreGive(s_cb_mutex); }
+
+/* Кадр с ESP-NOW: запомнить последнее состояние, слать будет планировщик. */
+static void cb_bridge_capture_espnow(const rc_frame_t *f)
+{
+    cb_lock();
+    if (f->type == RC_MSG_CONTROL && f->src == RC_ADDR_TX) {
+        uint16_t ch[RC_MAX_CHANNELS];
+        uint8_t n = 0;
+        if (rc_control_parse(f, ch, RC_MAX_CHANNELS, &n)) {
+            uint16_t mask = rc_cb_mask_from_channels(ch, n);
+            if (!s_cb.have_control || mask != s_cb.control_mask) {
+                s_cb.repeats_left = RC_CB_REPEATS;   /* изменилась — срочно и с ACK */
+                s_cb.next_repeat_ms = now_ms();
+            }
+            s_cb.have_control = true;
+            s_cb.control_mask = mask;
+            s_cb.control_seq = f->seq;
+            s_cb.control_espnow_ms = now_ms();
+        }
+    } else if (f->type == RC_MSG_TELEMETRY && f->src == RC_ADDR_RX) {
+        rc_cb_frame_t cb;
+        if (rc_cb_from_telemetry(f, &cb)) {
+            if (s_cb.have_tlm && cb.mask != s_cb.tlm_inputs) s_cb.tlm_urgent = true;
+            s_cb.have_tlm = true;
+            s_cb.tlm_inputs = cb.mask;
+            s_cb.tlm_batt_mv = cb.aux;
+            s_cb.tlm_seq = cb.seq;
+            s_cb.tlm_espnow_ms = now_ms();
+        }
+    } else if (f->type == RC_MSG_BIND) {
+        s_cb.bind_pending = true;
+        s_cb.bind_pair = f->pair_id;
+        s_cb.bind_seq = f->seq;
+    }
+    cb_unlock();
+}
+
+/* Кадр с CB: отдать в ESP-NOW своей стороне и учесть ACK/запрос ACK.
+ * Обратно в CB его не шлём: dedup у второго моста и так отрежет круг,
+ * но эфир CB дорогой, лишних посылок не делаем. */
+static void cb_bridge_on_cb_frame(const rc_frame_t *f, const rx_item_t *it)
+{
+    uint8_t buf[RC_MAX_FRAME];
+    size_t n = rc_frame_encode(f, buf, sizeof(buf));
+    if (n) espnow_send(BROADCAST, buf, n);
+    cb_lock();
+    if (it->cb_type == RC_CB_ACK && s_cb.repeats_left > 0 &&
+        f->seq == s_cb.control_seq) {
+        s_cb.repeats_left = 0;                    /* доставлено, повторы не нужны */
+        ESP_LOGI(TAG, "CB ACK seq=%u: команда доставлена", f->seq);
+    }
+    if (it->cb_type == RC_CB_CONTROL && (it->cb_aux & RC_CB_FLAG_ACK_REQ)) {
+        s_cb.ack_pending = true;
+        s_cb.ack_seq = f->seq;
+        s_cb.ack_due_ms = now_ms() + RC_CB_ACK_DELAY_MS;
+    }
+    cb_unlock();
+}
+
+/* CB-кадр из эфира -> полный кадр проекта -> общая очередь обработки. */
+static void cb_on_radio_frame(const rc_cb_frame_t *cb, void *user)
+{
+    (void)user;
+    rc_frame_t f;
+    bool ok = false;
+    if (cb->type == RC_CB_CONTROL) {
+        ok = rc_cb_to_control(cb, &f);
+    } else if (cb->type == RC_CB_TELEMETRY || cb->type == RC_CB_ACK) {
+        ok = rc_cb_to_telemetry(cb, &f);
+    } else {   /* BIND / HEARTBEAT: полей хватает как есть */
+        memset(&f, 0, sizeof(f));
+        f.type = (cb->type == RC_CB_BIND) ? RC_MSG_BIND : RC_MSG_HEARTBEAT;
+        f.pair_id = cb->pair_id;
+        f.src = cb->src;
+        f.dst = RC_ADDR_BROADCAST;
+        f.seq = cb->seq;
+        ok = true;
+    }
+    if (!ok) return;
+    rx_item_t it = { .via_cb = 1, .cb_type = cb->type, .cb_aux = cb->aux,
+                     .rssi = -127 };
+    it.len = (uint8_t)rc_frame_encode(&f, it.data, sizeof(it.data));
+    if (it.len) xQueueSend(s_rx_q, &it, 0);
+}
+
+/* Послать CB-кадр, послушав канал перед передачей. Голос в эфире
+ * не перебиваем, но и не ждём вечно: после RC_CB_MAX_DEFER_MS
+ * шлём всё равно и честно пишем в лог. */
+static void cb_send_listen_first(const rc_cb_frame_t *f)
+{
+    uint32_t waited = 0;
+    while (cb_radio_channel_busy() && waited < RC_CB_MAX_DEFER_MS) {
+        uint32_t pause = 200 + esp_random() % 500;
+        vTaskDelay(pdMS_TO_TICKS(pause));
+        waited += pause;
+    }
+    if (waited >= RC_CB_MAX_DEFER_MS)
+        ESP_LOGW(TAG, "CB канал занят %lu мс, шлю всё равно", (unsigned long)waited);
+    ESP_LOGI(TAG, "CB TX type=%u seq=%u mask=0x%04x rms=%lu",
+             f->type, f->seq, f->mask, (unsigned long)cb_radio_level_rms());
+    cb_radio_send(f);
+}
+
+static void cb_bridge_task(void *arg)
+{
+    while (1) {
+        uint32_t t = now_ms();
+        rc_cb_frame_t out;
+        bool send = false;
+        int kind = 0;   /* 1=ACK 2=control 3=tlm 4=bind: что обновить после */
+        cb_lock();
+        if (s_cb.ack_pending && t >= s_cb.ack_due_ms) {
+            memset(&out, 0, sizeof(out));
+            out.type = RC_CB_ACK;
+            out.pair_id = s_pair_id;
+            out.src = RC_ADDR_RX;
+            out.seq = s_cb.ack_seq;
+            out.mask = s_cb.have_tlm ? s_cb.tlm_inputs : 0;
+            out.aux = s_cb.have_tlm ? s_cb.tlm_batt_mv : 0;
+            s_cb.ack_pending = false;
+            send = true; kind = 1;
+        } else if (s_cb.bind_pending) {
+            memset(&out, 0, sizeof(out));
+            out.type = RC_CB_BIND;
+            out.pair_id = s_cb.bind_pair;
+            out.src = RC_ADDR_TX;
+            out.seq = s_cb.bind_seq;
+            s_cb.bind_pending = false;
+            send = true; kind = 4;
+        } else if (s_cb.have_control &&
+                   t - s_cb.control_espnow_ms < RC_CB_SOURCE_FRESH_MS &&
+                   ((s_cb.repeats_left > 0 && t >= s_cb.next_repeat_ms) ||
+                    t - s_cb.control_cb_send_ms >= RC_CB_REFRESH_MS)) {
+            memset(&out, 0, sizeof(out));
+            out.type = RC_CB_CONTROL;
+            out.pair_id = s_pair_id;
+            out.src = RC_ADDR_TX;
+            out.seq = s_cb.control_seq;
+            out.mask = s_cb.control_mask;
+            out.aux = s_cb.repeats_left > 0 ? RC_CB_FLAG_ACK_REQ : 0;
+            send = true; kind = 2;
+        } else if (s_cb.have_tlm &&
+                   t - s_cb.tlm_espnow_ms < RC_CB_SOURCE_FRESH_MS &&
+                   (s_cb.tlm_urgent ||
+                    t - s_cb.tlm_cb_send_ms >= RC_CB_TLM_PERIOD_MS)) {
+            memset(&out, 0, sizeof(out));
+            out.type = RC_CB_TELEMETRY;
+            out.pair_id = s_pair_id;
+            out.src = RC_ADDR_RX;
+            out.seq = s_cb.tlm_seq;
+            out.mask = s_cb.tlm_inputs;
+            out.aux = s_cb.tlm_batt_mv;
+            send = true; kind = 3;
+        }
+        cb_unlock();
+
+        if (!send) {
+            vTaskDelay(pdMS_TO_TICKS(50));
+            continue;
+        }
+        cb_send_listen_first(&out);
+        cb_lock();
+        if (kind == 2) {
+            s_cb.control_cb_send_ms = now_ms();
+            if (s_cb.repeats_left > 0) {
+                s_cb.repeats_left--;
+                s_cb.next_repeat_ms = now_ms() + RC_CB_REPEAT_GAP_MS;
+            }
+        } else if (kind == 3) {
+            s_cb.tlm_cb_send_ms = now_ms();
+            s_cb.tlm_urgent = false;
+        }
+        cb_unlock();
+    }
+}
+
+static void cb_bridge_init(void)
+{
+    s_cb_mutex = xSemaphoreCreateMutex();
+    if (cb_radio_init(cb_on_radio_frame, NULL))
+        xTaskCreate(cb_bridge_task, "cb_bridge", 6144, NULL, 5, NULL);
+    else
+        ESP_LOGE(TAG, "CB-радио не завелось: мост работает только ретранслятором ESP-NOW");
+}
+#endif /* RC_ENABLE_CB */
+
 /* ---------- обработка принятых кадров (все роли) ---------- */
 static void process_frame(const rx_item_t *it)
 {
@@ -402,7 +649,14 @@ static void process_frame(const rx_item_t *it)
 #if defined(RC_ROLE_RX)
     bind_accept = bind_button_held();
 #endif
+#if RC_ENABLE_CB
+    /* Мост пропускает BIND чужой пары: привязка через CB иначе невозможна.
+     * Примет её только RX с зажатой кнопкой BOOT, как и по ESP-NOW. */
+    (void)bind_accept;   /* мосту BIND чужой пары пропускаем, примет RX с кнопкой */
+    if (f.pair_id != s_pair_id && f.type != RC_MSG_BIND) return;
+#else
     if (f.pair_id != s_pair_id && !(f.type == RC_MSG_BIND && bind_accept)) return;
+#endif
     if (f.src == s_my_addr) return;               /* свой кадр по кругу */
     s_last_rssi = it->rssi;
     s_rx_frames++;
@@ -424,12 +678,20 @@ static void process_frame(const rx_item_t *it)
             ESP_LOGW(TAG, "BIND принят: pair=0x%08lx", (unsigned long)s_pair_id);
         }
 #endif
-        if (!dup) relay_frame(&f, it);
+        if (!dup) {
+#if RC_ENABLE_CB
+            if (it->via_cb) cb_bridge_on_cb_frame(&f, it);
+            else cb_bridge_capture_espnow(&f);
+            if (!it->via_cb) relay_frame(&f, it);
+#else
+            relay_frame(&f, it);
+#endif
+        }
         return;
     }
 
     /* Запоминаем MAC второй стороны для адресной отправки. */
-    if ((f.src == RC_ADDR_TX || f.src == RC_ADDR_RX) && it->via_lora == 0) {
+    if ((f.src == RC_ADDR_TX || f.src == RC_ADDR_RX) && it->via_lora == 0 && !it->via_cb) {
         memcpy(s_peer_mac, it->src_mac, 6);
         s_peer_known = true;
     }
@@ -463,11 +725,23 @@ static void process_frame(const rx_item_t *it)
 #else
             false;
 #endif
+#if RC_ENABLE_CB
+        if (it->via_cb) {
+            cb_bridge_on_cb_frame(&f, it);   /* CB -> ESP-NOW, обратно в CB не гоним */
+        } else {
+            cb_bridge_capture_espnow(&f);    /* ESP-NOW -> планировщик CB */
+            if (!mine_final && RC_RELAY_ENABLE) {
+                vTaskDelay(pdMS_TO_TICKS(esp_random() % 5));
+                relay_frame(&f, it);
+            }
+        }
+#else
         if (!mine_final && RC_RELAY_ENABLE) {
             /* Лёгкий джиттер против синхронных повторов соседних узлов */
             vTaskDelay(pdMS_TO_TICKS(esp_random() % 5));
             relay_frame(&f, it);
         }
+#endif
     }
 }
 
@@ -507,6 +781,8 @@ void app_main(void)
              "RX",
 #elif defined(RC_ROLE_BRIDGE)
              "BRIDGE",
+#elif defined(RC_ROLE_BRIDGE_CB)
+             "BRIDGE_CB",
 #else
              "RELAY",
 #endif
@@ -549,6 +825,9 @@ void app_main(void)
     xTaskCreate(lora_poll_task, "lora_poll", 4096, NULL, 6, NULL);
 #endif
 
+#if RC_ENABLE_CB
+    cb_bridge_init();
+#endif
     xTaskCreate(rx_dispatch_task, "rx_disp", 6144, NULL, 7, NULL);
 #if defined(RC_ROLE_TX)
     xTaskCreate(tx_task, "tx", 6144, NULL, 5, NULL);
