@@ -1,0 +1,54 @@
+{
+  "archive": {
+    "event_clip_days": 30,
+    "main_days": 14,
+    "post_buffer_s": 30,
+    "pre_buffer_s": 15,
+    "quota_gb": 500
+  },
+  "cameras": [
+    {
+      "detect": {
+        "cascade": "разница кадров -> ИИ-подтверждение человек/машина",
+        "night_threshold_factor": 1.5,
+        "source": "sub",
+        "zones_exclude": [
+          "дорога сверху кадра",
+          "дерево слева"
+        ]
+      },
+      "id": "cam1",
+      "ip": "192.168.10.21",
+      "main": "rtsp://user:PASS@192.168.10.21:554/stream1",
+      "name": "Ворота",
+      "poe_w_max": 12,
+      "record": "hybrid: sub непрерывно, main по движению",
+      "sub": "rtsp://user:PASS@192.168.10.21:554/stream2"
+    },
+    {
+      "detect": {
+        "cascade": "только разница кадров: сцена спокойная",
+        "source": "sub",
+        "zones_exclude": [
+          "качающиеся ветки"
+        ]
+      },
+      "id": "cam2",
+      "ip": "192.168.10.22",
+      "main": "rtsp://user:PASS@192.168.10.22:554/stream1",
+      "name": "Двор",
+      "poe_w_max": 9,
+      "record": "по движению, пред 15с пост 30с",
+      "sub": "rtsp://user:PASS@192.168.10.22:554/stream2"
+    }
+  ],
+  "comment": "Учебный конфиг камер модуля 37. Пароли - заглушки, настоящие храни вне публичных файлов.",
+  "network": {
+    "cameras_subnet": "192.168.10.0/24",
+    "internet_for_cameras": false,
+    "remote_access": "VPN к базе, порты камер наружу не пробрасывать",
+    "time_source": "NTP камер на базу; время архива ставит база"
+  },
+  "poe_budget_w": 60,
+  "poe_note": "сумма poe_w_max камер + запас; ночной максимум с ИК, не паспортный дневной"
+}

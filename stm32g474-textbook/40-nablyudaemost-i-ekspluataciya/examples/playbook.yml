@@ -1,0 +1,45 @@
+# Пример playbook: сервис + экспортёр, идемпотентно.
+# Сначала: ansible-playbook -i inventory.ini playbook.yml --check --diff
+- hosts: minipc
+  become: true
+  vars:
+    app_user: myapp
+  tasks:
+    - name: пользователь сервиса
+      ansible.builtin.user:
+        name: "{{ app_user }}"
+        system: true
+        shell: /usr/sbin/nologin
+    - name: каталог данных
+      ansible.builtin.file:
+        path: /var/lib/myapp
+        state: directory
+        owner: "{{ app_user }}"
+        mode: "0750"
+    - name: unit systemd
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/myapp.service
+        mode: "0644"
+        content: |
+          [Unit]
+          Description=My device service
+          After=network-online.target
+          [Service]
+          ExecStart=/usr/local/bin/myapp
+          Restart=on-failure
+          User=myapp
+          StateDirectory=myapp
+          [Install]
+          WantedBy=multi-user.target
+      notify: restart myapp
+    - name: сервис включён и запущен
+      ansible.builtin.systemd:
+        name: myapp
+        enabled: true
+        state: started
+        daemon_reload: true
+  handlers:
+    - name: restart myapp
+      ansible.builtin.systemd:
+        name: myapp
+        state: restarted

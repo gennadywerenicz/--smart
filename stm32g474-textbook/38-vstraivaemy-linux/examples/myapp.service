@@ -1,0 +1,20 @@
+[Unit]
+Description=My device service
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/myapp
+Restart=on-failure
+RestartSec=3
+# Программа обязана слать sd_notify WATCHDOG=1 чаще, чем WatchdogSec
+WatchdogSec=30
+User=myapp
+StateDirectory=myapp
+MemoryMax=512M
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/myapp
+
+[Install]
+WantedBy=multi-user.target

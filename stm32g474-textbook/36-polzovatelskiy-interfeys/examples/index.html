@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>База: состояние узлов</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Состояние узлов</h1>
+  <p id="link-state" class="link-state">загрузка…</p>
+</header>
+<main>
+  <section id="summary" class="summary" aria-live="polite">—</section>
+  <section id="nodes" class="nodes"></section>
+  <section class="command">
+    <h2>Порог влажности, %</h2>
+    <div class="command-row">
+      <button type="button" class="big-btn" data-threshold="30">30</button>
+      <button type="button" class="big-btn" data-threshold="35">35</button>
+      <button type="button" class="big-btn" data-threshold="40">40</button>
+    </div>
+    <p id="command-result" aria-live="polite"></p>
+  </section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

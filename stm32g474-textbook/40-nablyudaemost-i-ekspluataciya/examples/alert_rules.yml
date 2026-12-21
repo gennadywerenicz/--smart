@@ -1,0 +1,22 @@
+# Правила алертов. Проверка: promtool check rules alert_rules.yml
+groups:
+  - name: myapp
+    rules:
+      - alert: TargetDown
+        expr: up == 0
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: "Цель {{ $labels.job }} недоступна 2 минуты"
+      - alert: DiskAlmostFull
+        expr: node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"} < 0.08
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "На корне осталось меньше 8% места"
+      - alert: DeviceSilent
+        expr: time() - device_last_seen_timestamp_seconds > 600
+        for: 1m
+        labels: {severity: warning}
+        annotations:
+          summary: "Устройство {{ $labels.device }} молчит больше 10 минут"
