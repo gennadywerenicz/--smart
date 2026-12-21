@@ -25,6 +25,7 @@ mk-coder-db; здесь схема разобрана по частям. Мод�
 | [04-searxng-docker.md](04-searxng-docker.md) | SearXNG в Docker: compose, settings, JSON API | нужен поиск без ключей API и облака |
 | [05-agent-baza-poisk-model.md](05-agent-baza-poisk-model.md) | поток база → поиск → модель, когда искать | собираете всё в один скрипт |
 | [06-proverka-i-protokol-need.md](06-proverka-i-protokol-need.md) | need_info/need_choice/need_manual, проверка скриптом | ответ принять или отклонить не на глаз |
+| [07-brauzer-dlya-modeli.md](07-brauzer-dlya-modeli.md) | Playwright/Selenium, текст и DOM, селекторы, белый список действий | сниппетов мало, страница рисуется JS, нужны клики |
 
 Порядок — по номерам; беда только в выдумках — сразу 03 и 06.
 
@@ -39,6 +40,7 @@ mk-coder-db; здесь схема разобрана по частям. Мод�
 - `agent.py` — база + поиск + модель + `need_*`, один повтор при битой форме.
 - `fix_file.py` — файл на исправление, ответ unified diff в `fix.patch`.
 - `verify_answer.py` — проверка ответа: `need_*` — вопрос (код 2), код компилируется.
+- `browser_tool.py` — страница текстом и ссылками для модели, белый список действий; `--selftest` без сети и Playwright.
 
 `searxng/` — compose и пример settings; полный settings.yml из образа (файл 04).
 

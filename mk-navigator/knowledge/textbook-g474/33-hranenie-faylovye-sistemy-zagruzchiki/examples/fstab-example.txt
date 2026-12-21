@@ -1,0 +1,19 @@
+# Пример /etc/fstab: монтирование по UUID, а не по /dev/sdX —
+# имена sdX меняются от порядка подключения, UUID нет.
+# UUID смотреть: blkid. После правки проверять ДО перезагрузки:
+#   sudo mount -a        # применит fstab сейчас, ошибку видно сразу
+# Поля: устройство  точка  тип  опции  dump  pass
+# pass: 1 — корень, 2 — остальные проверяемые, 0 — не проверять.
+
+UUID=11111111-2222-3333-4444-555555555555  /          ext4  defaults,noatime            0 1
+UUID=AAAA-BBBB                             /boot/efi  vfat  umask=0077                  0 2
+UUID=66666666-7777-8888-9999-000000000000  /home      ext4  defaults,noatime            0 2
+UUID=aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee  none       swap  sw                          0 0
+
+# Внешний/второй диск: nofail — машина загрузится, даже если диска нет;
+# без nofail отсутствующий диск вешает загрузку в emergency shell.
+UUID=ffffffff-1111-2222-3333-444444444444  /mnt/data  ext4  defaults,noatime,nofail     0 2
+
+# btrfs с подтомами: один раздел, несколько точек
+# UUID=...  /        btrfs  subvol=@,compress=zstd,noatime     0 0
+# UUID=...  /home    btrfs  subvol=@home,compress=zstd,noatime 0 0

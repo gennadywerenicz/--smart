@@ -45,7 +45,7 @@
 OTA (слоты A/B, две копии bootinfo, pending/mark-valid, откат на
 Nucleo без внешней Flash, OTA по воздуху через ESP32-S3 шлюз).
 
-Модули 11–29 — «второй этаж», который нужен всем, но не в первый день:
+Модули 11–33 — «второй этаж», который нужен всем, но не в первый день:
 11 — память (стек, куча, PSRAM ESP32-S3, секции и линкер STM32,
 автомобильные ЭБУ), 12 — хранение и карты возможностей (NVS, ESP32-S3,
 G474, SDMMC против SPI slave), 13 — практика поиска (ESP-IDF
@@ -90,7 +90,13 @@ tkinter, обзор протоколов, код с двух сторон и с�
 хост-тесты и HIL, лог-чёрный ящик, бюджет цифрами, сдача проекта),
 29 — работа с ИИ и локальной моделью (параметры генерации, задание
 кусками, RAG на SQLite FTS5, SearXNG в Docker, агент база+поиск+модель,
-протокол need_* и проверка ответов скриптом).
+протокол need_* и проверка ответов скриптом), 30 — базы данных
+(полный скелет по ТЗ Вояк: модель, нормализация, индексы, транзакции,
+SQLite и PostgreSQL на Debian, NoSQL и выбор; плюс API с кодом для
+копипаста: драйверы, параметры, пул, COPY, миграции, тесты),
+31 — контейнеры и их API (Docker и Podman, образ и Dockerfile,
+сети и тома, compose стеком, управление из Python по сокету,
+Debian-файлы, quadlet, диагностика и бэкап томов).
 
 ## Навигатор приёмов
 
@@ -263,6 +269,13 @@ stm32g474-textbook/
   27-python-pk-mk/          приложение на Python ПК-МК
   28-vokrug-koda/           Git/CI/тесты/лог/бюджет/сдача проекта
   29-ii-lokalnaya-model/    ИИ и локальная модель: RAG, SearXNG, need_*
+  30-bazy-dannyh-api/       базы данных: скелет по ТЗ Вояк + API и код
+  31-konteynery-api/        контейнеры: Docker/Podman, compose, API
+  32-virtualizaciya/        виртуализация: KVM/QEMU, VirtualBox, VMware, LXC
+  34-servernye-tehnologii/  серверы: nginx/Apache, прокси, TLS, systemd, логи
+  33-hranenie-faylovye-sistemy-zagruzchiki/
+                             хранение и память: диски, ФС, RAID/LVM/LUKS,
+                             GRUB/UEFI, бэкап Win/Linux, NAS, SSH, безопасность
 ```
 
 ## Маршруты
@@ -376,6 +389,11 @@ OpenOCD/ST-Link и библиография алгоритмов.
 | 27-python-pk-mk | Приложение на Python ПК–МК: архитектура транспорт/протокол/интерфейс, обзор протоколов (Modbus, свой кадр CRC, текстовый, CAN, USB CDC, WebSocket, REST, CoAP, OPC UA), RS485 pyserial, Ethernet TCP/UDP, терминал и окно tkinter потоки+очередь, сторона МК, симулятор | `27-python-pk-mk/examples/` |
 | 28-vokrug-koda | Что вокруг кода: Git-цикл с откатом/ветками/конфликтами, CI локальный и GitHub Actions, хост-тесты с моками и HIL, лог-чёрный ящик с ротацией, экономика и бюджет цифрами, сдача README/DEMO/check, шаблоны | `28-vokrug-koda/examples/` |
 | 29-ii-lokalnaya-model | Работа с ИИ и локальной моделью: параметры генерации и бюджет контекста, задание картой и файлами кусками, RAG на SQLite FTS5, SearXNG в Docker, агент база+поиск+модель, протокол need_info/choice/manual, проверка ответов скриптом | `29-ii-lokalnaya-model/examples/` |
+| 30-bazy-dannyh-api | Базы данных: полный скелет по ТЗ Вояк (модель, нормализация, индексы, транзакции, SQLite/PostgreSQL на Debian, NoSQL, диагностика, практика) и API с копипастом (DB-API, параметры против инъекций, SQLite PRAGMA/executemany/бэкап, psycopg пул/RETURNING/COPY/savepoint, повторы 40001/40P01, ORM честно, миграции, тесты) | `30-bazy-dannyh-api/examples/` |
+| 31-konteynery-api | Контейнеры и API: namespaces/cgroups, Docker против Podman и rootless, Dockerfile и multi-stage, сети/тома/устройства /dev, compose с healthcheck, Engine API REST и Python docker SDK, Debian daemon.json/quadlet, диагностика по симптомам, бэкап томов | `31-konteynery-api/examples/` |
+| 32-virtualizaciya | Виртуализация: гипервизоры и выбор VM/LXC/контейнер, KVM/QEMU и virsh/virt-install копипастом, VirtualBox/VBoxManage, VMware/vmrun/ESXi, LXC/Incus, сеть NAT/мост/macvlan, проброс USB/PCI/GPU VFIO, снимки против бэкапа, Debian файлы и диагностика | `32-virtualizaciya/examples/` |
+| 34-servernye-tehnologii | Серверные технологии: цепочка DNS→порт→прокси→приложение, nginx и Apache на Debian, обратный прокси и заголовки, WebSocket, TLS и Let's Encrypt, systemd-сервис и таймеры, journald и access.log, мониторинг health, развёртывание с откатом и диагностика по симптомам | `34-servernye-tehnologii/examples/` |
+| 33-hranenie-faylovye-sistemy-zagruzchiki | Хранение, память и загрузчики: диски/разделы/GPT/SMART, ext4/btrfs/xfs/FAT и fstab по UUID, RAID/LVM/LUKS стеком, UEFI/GRUB/systemd-boot и восстановление через chroot, RAM/кэш/swap и технологии NAND/HDD, копирование и бэкап rsync/restic/robocopy в Linux и Windows, NAS/облака/rclone, SSH Debian с туннелями, безопасность и копии вне сети | `33-hranenie-faylovye-sistemy-zagruzchiki/examples/` |
 
 Примеры — образцы фрагментов, не готовые прошивки: пины, AF, схема платы и
 безопасные состояния задаются проектом. Синтаксис проверен с заглушками LL,
