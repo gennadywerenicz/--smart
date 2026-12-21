@@ -1,0 +1,30 @@
+# Сервис myapp. Ставить в /etc/systemd/system/myapp.service:
+# sudo systemctl daemon-reload && sudo systemctl enable --now myapp
+# Проверка до установки: systemd-analyze verify myapp.service
+# Идея: Геннадий Веренич, реализация: Muse.
+
+[Unit]
+Description=MyApp telemetry service (module 34 example)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=myapp
+Group=myapp
+WorkingDirectory=/opt/myapp
+ExecStart=/usr/bin/python3 /opt/myapp/app.py --port 8000
+Restart=on-failure
+RestartSec=3
+Environment=PYTHONUNBUFFERED=1
+# EnvironmentFile=/etc/myapp/env
+
+# Лимиты и песочница: включать осознанно, проверять journal после.
+MemoryMax=512M
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/opt/myapp/data
+
+[Install]
+WantedBy=multi-user.target

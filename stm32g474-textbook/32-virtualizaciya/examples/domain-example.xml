@@ -1,0 +1,40 @@
+<!-- Образец описания машины libvirt: Debian-гость, virtio, NAT,
+     проброс USB-программатора. Редактировать через virsh edit,
+     не напрямую файл в /etc/libvirt/qemu/. -->
+<domain type='kvm'>
+  <name>debian-test</name>
+  <memory unit='MiB'>4096</memory>
+  <vcpu>2</vcpu>
+  <cpu mode='host-passthrough'/>
+  <os>
+    <type arch='x86_64' machine='q35'>hvm</type>
+    <!-- UEFI: loader и nvram подставляет libvirt при boot uefi -->
+  </os>
+  <features>
+    <acpi/>
+  </features>
+  <devices>
+    <disk type='file' device='disk'>
+      <driver name='qemu' type='qcow2' cache='none' discard='unmap'/>
+      <source file='/var/lib/libvirt/images/debian-test.qcow2'/>
+      <target dev='vda' bus='virtio'/>
+    </disk>
+    <interface type='network'>
+      <source network='default'/>
+      <model type='virtio'/>
+    </interface>
+    <controller type='usb' model='qemu-xhci'/>
+    <!-- USB-программатор ST-Link в гостя; vendor/product свои -->
+    <hostdev mode='subsystem' type='usb' managed='yes'>
+      <source>
+        <vendor id='0x0483'/>
+        <product id='0x374b'/>
+      </source>
+    </hostdev>
+    <graphics type='spice' autoport='yes'/>
+    <channel type='unix'>
+      <!-- канал qemu-guest-agent -->
+      <target type='virtio' name='org.qemu.guest_agent.0'/>
+    </channel>
+  </devices>
+</domain>
