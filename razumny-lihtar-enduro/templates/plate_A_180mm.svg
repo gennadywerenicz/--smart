@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96mm" height="96mm" viewBox="0 0 95.7 95.7">
+<rect width="100%" height="100%" fill="none" stroke="black" stroke-width="0.3"/>
+<line x1="47.8" y1="0" x2="47.8" y2="95.7" stroke="gray" stroke-width="0.2"/>
+<line x1="0" y1="47.8" x2="95.7" y2="47.8" stroke="gray" stroke-width="0.2"/>
+<circle cx="28.9" cy="36.1" r="1.2" fill="black"/>
+<circle cx="28.9" cy="59.6" r="1.2" fill="black"/>
+<circle cx="66.7" cy="36.1" r="1.2" fill="black"/>
+<circle cx="66.7" cy="59.6" r="1.2" fill="black"/>
+<circle cx="19.3" cy="30.1" r="1.2" fill="black"/>
+<circle cx="19.3" cy="65.5" r="1.2" fill="black"/>
+<circle cx="76.3" cy="30.1" r="1.2" fill="black"/>
+<circle cx="76.3" cy="65.5" r="1.2" fill="black"/>
+<circle cx="9.6" cy="24.1" r="1.2" fill="black"/>
+<circle cx="9.6" cy="71.5" r="1.2" fill="black"/>
+<circle cx="86.1" cy="24.1" r="1.2" fill="black"/>
+<circle cx="86.1" cy="71.5" r="1.2" fill="black"/>
+<line x1="5" y1="90.7" x2="55" y2="90.7" stroke="black" stroke-width="0.5"/>
+<text x="5" y="87.7" font-size="4">контроль 50 мм, стекло 180 мм от линзы</text>
+</svg>
