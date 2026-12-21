@@ -1,0 +1,66 @@
+# Шаблон CI: сборка прошивки + хост-тесты + тесты без железа + BOM.
+# Копируется в корень проекта как .github/workflows/build.yml,
+# пути (fw/, test_*.py, bom.csv) подправить под свой проект.
+# Перед использованием:
+# - зафиксировать версии инструментов те же, что в кружке (образ/пакеты);
+# - сторонние actions в реальном проекте пинить по полному SHA коммита,
+#   а не по тегу: тег можно перевесить (supply chain);
+# - KiCad в CI тяжёлый и версия в apt старая: ERC/DRC в CI — только если
+#   версия совпадает с кружковой, иначе проверки локально (build_pcb.py).
+name: Build and test
+
+on:
+  push:
+  pull_request:
+
+# Минимальные права токена: CI только читает код.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Установить компилятор ARM
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-arm-none-eabi make
+          arm-none-eabi-gcc --version
+
+      - name: Собрать прошивку
+        run: make -C fw
+
+      - name: Хост-тест логики на C (без платы)
+        run: |
+          gcc -std=c11 -Wall -Wextra -o /tmp/host_test host_test.c
+          /tmp/host_test
+
+      - name: Тесты логики и мока без платы
+        run: |
+          python3 -m pip install --user "pytest>=7,<9" "pyserial>=3.5"
+          python3 -m pytest test_logic.py test_mock.py -v -m "not hardware"
+
+      - name: Проверка BOM
+        run: python3 check_bom.py bom.csv
+
+      - name: Артефакт прошивки с хешем
+        run: |
+          mkdir -p release
+          cp fw/build/fw.bin "release/fw_${{ github.sha }}.bin"
+          (cd release && sha256sum ./*.bin > SHA256SUMS)
+          cat release/SHA256SUMS
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware-${{ github.sha }}
+          path: release/
+          # Артефакты хранятся ограниченно (по умолчанию до 90 дней):
+          # релиз версии дублируют в архив проекта, а не надеются на CI.
+          retention-days: 30

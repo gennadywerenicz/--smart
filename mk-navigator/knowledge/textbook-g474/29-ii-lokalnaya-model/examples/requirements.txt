@@ -1,0 +1,3 @@
+requests>=2.31
+# Только для облачного варианта params.ask_cloud:
+openai>=1.30

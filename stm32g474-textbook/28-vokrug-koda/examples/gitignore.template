@@ -1,0 +1,40 @@
+# Сборка прошивки. Релизный .bin/.hex хранить отдельно, не в build/.
+build/
+*.o
+*.d
+*.elf
+*.map
+*.bin
+*.hex
+
+# IDE
+.vscode/
+.idea/
+*.code-workspace
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+
+# KiCad: исходники оставляем, мусор убираем
+*-backups/
+*.kicad_pcb-bak
+fp-info-cache
+
+# Логи, кэши, локальные базы
+*.log
+cache_searx/
+*.db
+
+# Секреты: в репозитории только config.example.* с плейсхолдерами
+config.h
+config.py
+.env
+*.key
+
+# ОС
+.DS_Store
+Thumbs.db
