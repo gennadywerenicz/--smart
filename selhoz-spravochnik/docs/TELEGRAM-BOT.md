@@ -282,4 +282,4 @@ sqlite3 selhoz-bot.db ".backup selhoz-bot-backup.db"
 
 About: selhoz-spravochnik Telegram bot: local AI answers for subscribers, translated by the local model. Main materials are in Russian.
 
-Concept & Creative Director: Gennady Werenicz · System Architecture & Implementation: Muse
+© 2026 Gennady Werenicz · Concept & Creative Direction: Gennady Werenicz · System Architecture & Development: Muse

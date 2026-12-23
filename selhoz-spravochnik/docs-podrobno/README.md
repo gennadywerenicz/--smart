@@ -492,4 +492,4 @@ python3 -m unittest discover -s tests -v
 
 About: selhoz-spravochnik: detailed program and code description. Main materials are in Russian.
 
-Concept & Creative Director: Gennady Werenicz · System Architecture & Implementation: Muse
+© 2026 Gennady Werenicz · Concept & Creative Direction: Gennady Werenicz · System Architecture & Development: Muse

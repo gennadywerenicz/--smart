@@ -332,7 +332,7 @@ def interactive(catalog):
         if choice is None:
             print(ui["bye"])
             print()
-            print("Concept & Creative Director: Gennady Werenicz · System Architecture & Implementation: Muse")
+            print("© 2026 Gennady Werenicz · Concept & Creative Direction: Gennady Werenicz · System Architecture & Development: Muse")
             return
         if choice in GROUPS:
             category_menu(catalog, choice)
