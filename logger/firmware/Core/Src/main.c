@@ -62,6 +62,15 @@ static void watchdog_init(void){
 static void handle_command(char *cmd){
     if(strcmp(cmd,"DIAG ON")==0) Can_SetDiagMode(true);
     else if(strcmp(cmd,"DIAG OFF")==0) Can_SetDiagMode(false);
+    /* MARK [заметка]: метка синхронизации со сканером/видео.
+     * Человек одновременно жмёт MARK здесь и метку записи в Launch
+     * (или говорит время вслух): в логе EVT MARKER с t_ms прибора,
+     * конвертер кладёт её в events.json типом manual_marker, по ней
+     * два лога совмещаются и смещение записывается в кейс.
+     * Кнопка Nucleo для этого не используется: она переключает
+     * диагностику, смешивать два смысла на одной кнопке нельзя. */
+    else if(strcmp(cmd,"MARK")==0) Log_Event("MARKER");
+    else if(strncmp(cmd,"MARK ",5)==0) Log_Event("MARKER,%s",cmd+5);
     else if(strncmp(cmd,"OBD ",4)==0)
         Diag_RequestObdPid((uint8_t)strtol(cmd+4,NULL,16));
     else if(strncmp(cmd,"DID ",4)==0){

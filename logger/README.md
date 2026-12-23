@@ -73,13 +73,31 @@ make flash      # st-flash, или прошить через CubeIDE/ST-LINK
 2. `pip install -r tools/requirements.txt`
 3. `python tools/logger_pc.py --port COM5 --out log1.csv`
 4. Команды с клавиатуры: `STATUS`, `DIAG ON`, `OBD 0C`,
-   `DID 7E0 F190`, `DTC 7E0`, `DIAG OFF`.
+   `DID 7E0 F190`, `DTC 7E0`, `DIAG OFF`, `MARK [заметка]` —
+   метка синхронизации в лог: жми одновременно с меткой записи
+   сканера/Launch, потом по ней совмещаются два лога.
 5. Анализ: `python tools/logger_pc.py --analyze log1.csv --plot`
 
 ## Формат лога
 
 `время_мс,ТИП,поля...*CRC16`
 Типы: CAN, DIAG, SENS, PHASE, RS485, EVT. Подробно — docs/TZ.md.
+
+## Экспорт в широкий CSV
+
+Для разбора лога внешними инструментами родной формат конвертируется
+в широкий CSV (t_ms + каналы с единицами в именах) и events.json:
+
+```
+python tools/logger_pc.py --convert log1.csv wide.csv --events events.json
+```
+
+SENS становится колонками `battery_current_a`, `battery_v`,
+`temp1_c..temp3_c`, `vibration_g` (NA датчика — пустая ячейка).
+Метки MARK, ответы диагностики и ошибки RS485 попадают в
+events.json; CAN-кадры по умолчанию сводкой по шинам/ID, целиком
+они остаются в родном логе (`--can-events` — каждый кадр событием).
+Битые по CRC строки считаются и в экспорт не попадают.
 
 ## TODO честно
 
