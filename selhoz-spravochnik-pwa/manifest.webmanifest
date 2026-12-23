@@ -1,7 +1,7 @@
 {
-  "name": "Сельхоз-справочник",
-  "short_name": "Сельхоз",
-  "description": "Животные, растения и деревенская база знаний РБ/РФ, поиск, журнал заметок и калькулятор себестоимости. Работает офлайн.",
+  "name": "Selhoz Reference",
+  "short_name": "Selhoz",
+  "description": "Offline farm and village reference for Belarus/Russia: animals, plants, village knowledge base, search, notes journal and cost calculator. Concept & Creative Director: Gennady Werenicz · System Architecture & Implementation: Muse",
   "lang": "ru",
   "start_url": ".",
   "scope": ".",

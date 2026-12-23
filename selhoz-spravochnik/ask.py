@@ -128,7 +128,7 @@ def answer(question, limit=8, use_model=True, model=MODEL, chat=None):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(
-        description="Вопрос по базе сельхоз-справочника локальной модели")
+        description="Ask the selhoz reference base via a local model. Concept & Creative Director: Gennady Werenicz · System Architecture & Implementation: Muse")
     parser.add_argument("question", nargs="+", help="вопрос своими словами")
     parser.add_argument("--no-model", action="store_true",
                         help="только показать найденные фрагменты")

@@ -23,7 +23,7 @@ from selhoz.bot_answer import OllamaError, detect_language
 
 log = logging.getLogger("selhoz-bot")
 
-CREDIT = "Идея: Геннадий Веренич · Реализация: Muse"
+CREDIT = "Concept & Creative Director: Gennady Werenicz · System Architecture & Implementation: Muse"
 
 
 class TelegramError(Exception):

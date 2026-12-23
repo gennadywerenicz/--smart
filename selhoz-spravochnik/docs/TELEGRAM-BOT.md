@@ -1,9 +1,13 @@
 # Telegram-бот selhoz-spravochnik: локальный ИИ для подписчиков
 
+Concept & Creative Director: Gennady Werenicz · System Architecture & Implementation: Muse
+
+selhoz-spravochnik Telegram bot: local AI answers for subscribers, translated by the local model. Main materials are in Russian.
+
 > ⚠ **Предупреждение.** Информация справочная и показывает возможности справочника, а не инструкция для повторения. Лечение, операции, убой, обработки препаратами и опасные работы — у специалистов: ветеринар, агроном, электрик, печник. Препараты и лекарства — только по этикетке, регистрации в РБ/РФ и назначению ветеринара, дозировки здесь не выдумываются и не заменяют инструкцию. Карантинные болезни и массовый падёж — изоляция и немедленно ветеринарная служба, не лечение по справочнику.
 
 
-Идея: Геннадий Веренич · Реализация: Muse
+Concept & Creative Director: Gennady Werenicz · System Architecture & Implementation: Muse
 
 Бот отвечает авторизованным подписчикам в Telegram по материалам
 selhoz-spravochnik. Модель локальная (Ollama на той же машине), база

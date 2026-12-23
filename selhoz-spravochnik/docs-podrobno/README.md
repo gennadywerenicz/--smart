@@ -1,5 +1,9 @@
 # selhoz-spravochnik — подробное описание программы и кода
 
+Concept & Creative Director: Gennady Werenicz · System Architecture & Implementation: Muse
+
+selhoz-spravochnik: detailed program and code description. Main materials are in Russian.
+
 > ⚠ **Предупреждение.** Информация справочная и показывает возможности справочника, а не инструкция для повторения. Лечение, операции, убой, обработки препаратами и опасные работы — у специалистов: ветеринар, агроном, электрик, печник. Препараты и лекарства — только по этикетке, регистрации в РБ/РФ и назначению ветеринара, дозировки здесь не выдумываются и не заменяют инструкцию. Карантинные болезни и массовый падёж — изоляция и немедленно ветеринарная служба, не лечение по справочнику.
 
 
@@ -486,4 +490,4 @@ python3 -m unittest discover -s tests -v
   действующим нормам.
 
 ---
-Идея: Геннадий Веренич · Реализация: Muse
+Concept & Creative Director: Gennady Werenicz · System Architecture & Implementation: Muse
