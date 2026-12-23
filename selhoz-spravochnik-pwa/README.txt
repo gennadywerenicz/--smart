@@ -52,4 +52,4 @@ https://gennadywerenicz.github.io/--smart/selhoz-spravochnik-pwa/
 
 About: Offline farm and village reference: animals, plants, village knowledge base, search, notes journal and cost calculator. Main materials are in Russian; the local model in the bot translates answers.
 
-© 2026 Gennady Werenicz · Concept & Creative Direction: Gennady Werenicz · System Architecture & Development: Muse
+© 2026 Gennady Werenicz · Concept, Creative Direction & Hardware Engineering: Gennady Werenicz · System Architecture & Development: Muse

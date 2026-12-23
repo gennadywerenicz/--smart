@@ -176,4 +176,4 @@ selhoz-ask --no-model "варроа зимовка"
 
 About: Offline farm and village knowledge base: animals, plants, village know-how, emergency sections, search, notes journal and cost calculator. Debian terminal program, pure Python, no dependencies. Main materials are in Russian; the local model in the bot translates answers.
 
-© 2026 Gennady Werenicz · Concept & Creative Direction: Gennady Werenicz · System Architecture & Development: Muse
+© 2026 Gennady Werenicz · Concept, Creative Direction & Hardware Engineering: Gennady Werenicz · System Architecture & Development: Muse
