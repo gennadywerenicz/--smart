@@ -19,7 +19,7 @@ HV_VEHICLES = {"gibrid48", "hev", "phev", "erev", "ev"}
 EXIT_WORDS = {"0", "выход", "назад", "q", "quit", "exit"}
 
 
-def ask_choice(title, options, hint=""):
+def ask_choice(title, options, hint="", footer=""):
     """Меню с номерами. Возвращает индекс или None при возврате назад."""
     print()
     print(title)
@@ -28,6 +28,8 @@ def ask_choice(title, options, hint=""):
     for i, opt in enumerate(options, 1):
         print(f"  {i}. {opt}")
     print("  0. Назад")
+    if footer:
+        print(footer)
     while True:
         raw = input("Выбери номер и нажми Enter: ").strip().lower()
         if raw in EXIT_WORDS:
@@ -379,6 +381,7 @@ def print_help():
   avdiag journal                 последние записи журнала ремонтов
   avdiag journal Astra           поиск по журналу
   avdiag buycheck                проверка перед покупкой машины
+  avdiag license                 условия: личное бесплатно, коммерческое 1%
   avdiag help                    эта подсказка
 """)
 
@@ -451,6 +454,16 @@ def main(argv=None):
             else:
                 print(journal.render(journal.entries()[-20:]))
             return 0
+        if command in ("license", "лицензия"):
+            print("Личное некоммерческое использование бесплатно: своя машина,")
+            print("семья, учёба, бесплатная помощь без дохода.")
+            print("Коммерческое использование — только по коммерческой лицензии:")
+            print("1% от дохода от использования программы, отчёт и оплата")
+            print("ежеквартально. Полные условия: LICENSE и COMMERCIAL-LICENSE.")
+            print("Дополнительные функции коммерческой версии (ИИ-бот по шагам,")
+            print("подписчики и учёт, языки, статистика, обновления) описаны")
+            print("в README, раздел «Коммерческое использование».")
+            return 0
         if command in ("buycheck", "покупка"):
             method = [m for m in methods
                       if m.filename == "proverka-pered-pokupkoy.md"]
@@ -481,7 +494,7 @@ def main(argv=None):
              "Калькуляторы: падение напряжения и утечка тока",
              "Проверка перед покупкой машины",
              "HV-безопасность гибрид/электро"],
-            hint="если машина уже перед тобой, выбирай первый пункт")
+            hint="если машина уже перед тобой, выбирай первый пункт", footer="Идея: Геннадий Веренич · Реализация: Muse")
         if idx is None:
             print("Пока. Протоколы и журнал сохранены в домашней папке.")
             return 0
