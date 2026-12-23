@@ -48,6 +48,7 @@ CATEGORY_TITLES = {
     "teplitsa": "Теплица и рассада",
     "sad": "Сад",
     "zashchita": "Вредители и защита",
+    "ekstrenno": "Экстренно: спасти урожай и поголовье",
     "hozyaystvo": "Хозяйство как система",
     "zagotovka-kormov": "Заготовка кормов",
     "hranenie": "Хранение",

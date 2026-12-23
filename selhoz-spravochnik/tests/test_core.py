@@ -99,6 +99,17 @@ class ExpansionTest(unittest.TestCase):
         derevnya = [s for s in self.species if s.group == "derevnya"]
         self.assertGreaterEqual(len(derevnya), 39)
 
+    def test_zashchita_ekstrenno_present(self):
+        for slug in ("bolezni-rasteniy", "preparaty-zashchity",
+                     "sornyaki-i-defitsity", "ekstrenno-indeks",
+                     "ekstrenno-urozhay", "ekstrenno-pogolovye"):
+            sp = find_species(self.catalog, slug)
+            self.assertIsNotNone(sp, slug)
+            self.assertGreater(len(sp.full_text()), 6000, slug)
+        text = find_species(self.catalog, "preparaty-zashchity").full_text().lower()
+        for word in ("frac", "irac", "hrac", "срок ожидания", "этикетк"):
+            self.assertIn(word, text)
+
     def test_bees_maximal(self):
         bees = find_species(self.catalog, "pchely")
         self.assertIsNotNone(bees)
