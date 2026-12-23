@@ -1,0 +1,33 @@
+# Пример systemd unit для Telegram-бота selhoz-spravochnik.
+# Установка: скопировать в /etc/systemd/system/selhoz-bot.service,
+# поправить User и пути, затем:
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now selhoz-bot
+#   journalctl -u selhoz-bot -f
+# Токен держать в config_local.json с правами 600 у пользователя
+# сервиса, а не в unit-файле. Ollama запускается отдельно и слушает
+# 127.0.0.1:11434.
+
+[Unit]
+Description=selhoz-spravochnik Telegram bot (local AI for subscribers)
+After=network-online.target ollama.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=selhoz
+Group=selhoz
+WorkingDirectory=/home/selhoz/selhoz-spravochnik
+ExecStart=/usr/bin/python3 /home/selhoz/selhoz-spravochnik/bot_main.py run
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=read-only
+# База SQLite и конфиг лежат в WorkingDirectory; если ProtectHome
+# мешает записи базы, вынеси db_path в /var/lib/selhoz-bot/ и добавь
+# ReadWritePaths=/var/lib/selhoz-bot
+
+[Install]
+WantedBy=multi-user.target

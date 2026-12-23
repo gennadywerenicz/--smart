@@ -1,0 +1,26 @@
+{
+  "telegram_token": "ВСТАВЬ_ТОКЕН_ОТ_BOTFATHER_ТОЛЬКО_В_config_local.json",
+  "admin_chat_id": 0,
+  "support_contact": "@твой_username_для_доступа",
+  "db_path": "selhoz-bot.db",
+  "timezone": "Europe/Minsk",
+  "ollama_url": "http://127.0.0.1:11434",
+  "ollama_model": "qwen2.5-coder:14b",
+  "ollama_timeout": 180,
+  "ollama_num_ctx": 8192,
+  "ollama_temperature": 0.2,
+  "max_question_chars": 2000,
+  "max_sources": 5,
+  "context_chars": 12000,
+  "queue_workers": 2,
+  "max_parallel_requests": 2,
+  "queue_notice_threshold": 1,
+  "default_language": "auto",
+  "escalation_notify_admin": true,
+  "plans": {
+    "trial": {"daily_limit": 10, "monthly_limit": 100},
+    "basic": {"daily_limit": 30, "monthly_limit": 500},
+    "pro": {"daily_limit": 100, "monthly_limit": 2000},
+    "unlimited": {"daily_limit": 0, "monthly_limit": 0}
+  }
+}

@@ -1,0 +1,8 @@
+# Секреты и локальные данные Telegram-бота: в git не класть.
+config_local.json
+selhoz-bot.db
+selhoz-bot.db-wal
+selhoz-bot.db-shm
+data/journal.jsonl
+__pycache__/
+*.pyc

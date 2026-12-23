@@ -40,7 +40,7 @@ fi
 
 BASHRC="$HOME/.bashrc"
 touch "$BASHRC"
-for NAME in selhoz selhoz-ask; do
+for NAME in selhoz selhoz-ask selhoz-bot; do
     if grep -q "^alias $NAME=" "$BASHRC"; then
         grep -v "^alias $NAME=" "$BASHRC" > "$BASHRC.tmp" || true
         mv "$BASHRC.tmp" "$BASHRC"
@@ -48,7 +48,8 @@ for NAME in selhoz selhoz-ask; do
 done
 echo "alias selhoz='python3 $TARGET/main.py'" >> "$BASHRC"
 echo "alias selhoz-ask='python3 $TARGET/ask.py'" >> "$BASHRC"
-echo "Алиасы selhoz и selhoz-ask прописаны в ~/.bashrc."
+echo "alias selhoz-bot='python3 $TARGET/bot_main.py'" >> "$BASHRC"
+echo "Алиасы selhoz, selhoz-ask и selhoz-bot прописаны в ~/.bashrc."
 
 python3 "$TARGET/main.py" list >/dev/null
 echo "Проверка запуска пройдена."
