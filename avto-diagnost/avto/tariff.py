@@ -1,22 +1,27 @@
 """Тарифы публичной avto-diagnost без ИИ.
 
-Домашнее бесплатное использование: одна выбранная марка, смена не чаще
-раза в 30 дней, общие методики доступны всегда. Коммерческое
-использование без ИИ: все марки после принятия коммерческой лицензии,
-платёж 1% от дохода, отчёт ежеквартально (см. COMMERCIAL-LICENSE).
+Домашнее бесплатное использование: одна своя машина (марка, модель,
+год), неисправности по ней без лимита, смена машины не чаще раза в
+30 дней, общие методики и безопасность доступны всегда. Разделы
+методик, где реально различаются марки, дома видны для своей марки.
+Коммерческое использование без ИИ: все марки и машины после принятия
+коммерческой лицензии, платёж 1% от дохода, одна форма отчёта раз
+в квартал (см. COMMERCIAL-LICENSE).
 
 Честно: это мягкое ограничение честного пользователя. Код открытый,
 переустановка или правка файла состояния его обойдёт. Настоящая
 граница — лицензия, а не этот файл. Публичная версия ничего никуда
 не отправляет: состояние лежит только на компьютере пользователя.
 """
+import hashlib
 import json
 import os
+import re
 from datetime import datetime, timedelta
 from pathlib import Path
 
 BRAND_CHANGE_DAYS = 30
-CASE_PERIOD_DAYS = 7
+CAR_CHANGE_DAYS = 30
 # Безопасность и базовые проверки не лимитируются никогда: человека
 # с опасной неисправностью нельзя оставлять без инструкции.
 EXEMPT_METHODS = {"bazovye-proverki.md", "hv-bezopasnost.md"}
@@ -74,20 +79,32 @@ def state_path():
     return Path(env) if env else Path.home() / ".avto-diagnost-tariff.json"
 
 
+def _clean_car(data):
+    car = data.get("car") if isinstance(data.get("car"), dict) else {}
+    brand = normalize_brand(car.get("brand") or data.get("brand"))
+    if not brand:
+        return None
+    year = str(car.get("year") or "").strip()
+    return {"brand": brand, "model": str(car.get("model") or "").strip(),
+            "year": year if re.fullmatch(r"(19|20)\d\d", year) else "",
+            "vin_hash": str(car.get("vin_hash") or "")}
+
+
 def load_state(path=None):
     path = Path(path) if path else state_path()
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         data = {}
+    car = _clean_car(data)
     return {
         "mode": data.get("mode") if data.get("mode") in ("home", "commercial")
                 else "home",
-        "brand": normalize_brand(data.get("brand")),
-        "brand_changed_at": data.get("brand_changed_at") or "",
+        "car": car,
+        "brand": car["brand"] if car else None,
+        "car_changed_at": data.get("car_changed_at") or data.get("brand_changed_at") or "",
+        "brand_changed_at": data.get("car_changed_at") or data.get("brand_changed_at") or "",
         "commercial_accepted_at": data.get("commercial_accepted_at") or "",
-        "case_method": data.get("case_method") or "",
-        "case_started_at": data.get("case_started_at") or "",
     }
 
 
@@ -106,36 +123,82 @@ def _parse_date(value):
         return None
 
 
-def next_brand_change(state):
-    """Дата, с которой домашнюю марку можно сменить, или None."""
-    changed = _parse_date(state.get("brand_changed_at"))
-    if not state.get("brand") or changed is None:
+def next_car_change(state):
+    """Дата, с которой домашнюю машину можно сменить, или None."""
+    changed = _parse_date(state.get("car_changed_at") or state.get("brand_changed_at"))
+    if not state.get("car") or changed is None:
         return None
-    return changed + timedelta(days=BRAND_CHANGE_DAYS)
+    return changed + timedelta(days=CAR_CHANGE_DAYS)
+
+
+def next_brand_change(state):
+    return next_car_change(state)
+
+
+def vin_hash(vin):
+    """Хеш VIN для локальной привязки; сам VIN нигде не хранится."""
+    raw = re.sub(r"[^A-Za-z0-9]", "", str(vin or "")).upper()
+    return hashlib.sha256(raw.encode()).hexdigest() if raw else ""
+
+
+def choose_car(state, brand, model="", year="", vin="", now=None):
+    """Выбрать/сменить свою машину дома. ValueError, если рано."""
+    canonical = normalize_brand(brand)
+    if canonical is None:
+        raise ValueError(f"Не знаю марку «{brand}». Список: avdiag brands")
+    year = str(year or "").strip()
+    if year and not re.fullmatch(r"(19|20)\d\d", year):
+        raise ValueError("Год пиши четырьмя цифрами, например 1999")
+    car = {"brand": canonical, "model": str(model or "").strip(),
+           "year": year, "vin_hash": vin_hash(vin)}
+    now = now or datetime.now()
+    old = state.get("car")
+    # Та же машина (та же марка и модель, VIN если задан совпал) — не смена.
+    same = bool(old and old.get("brand") == car["brand"]
+                and old.get("model", "").lower() == car["model"].lower()
+                and (not car["vin_hash"] or not old.get("vin_hash")
+                     or old.get("vin_hash") == car["vin_hash"]))
+    if state.get("mode") != "commercial" and old and not same:
+        allowed = next_car_change(state)
+        if allowed is not None and now < allowed:
+            raise ValueError(
+                f"Дома бесплатно одна своя машина: {car_title(state)}. "
+                f"Сменить можно с {allowed:%Y-%m-%d} (раз в {CAR_CHANGE_DAYS} дней). "
+                "Много машин — коммерческий режим: avdiag commercial accept")
+    if same and old.get("vin_hash") and not car["vin_hash"]:
+        car["vin_hash"] = old["vin_hash"]
+    state["car"] = car
+    state["brand"] = canonical
+    if not same:
+        state["car_changed_at"] = now.isoformat(timespec="seconds")
+        state["brand_changed_at"] = state["car_changed_at"]
+    return state
 
 
 def choose_brand(state, brand, now=None):
-    """Выбрать/сменить домашнюю марку. ValueError, если рано или марка чужая."""
-    canonical = normalize_brand(brand)
-    if canonical is None:
-        raise ValueError(
-            f"Не знаю марку «{brand}». Список: avdiag brands")
-    now = now or datetime.now()
-    if state.get("mode") == "commercial":
-        state["brand"] = canonical
-        state["brand_changed_at"] = now.isoformat(timespec="seconds")
-        return state
-    if state.get("brand") == canonical:
-        return state
-    allowed = next_brand_change(state)
-    if allowed is not None and now < allowed:
-        raise ValueError(
-            f"Домашняя марка сейчас {state['brand']}. Сменить можно "
-            f"с {allowed:%Y-%m-%d} (раз в {BRAND_CHANGE_DAYS} дней). "
-            "Все марки сразу — коммерческий режим: avdiag commercial accept")
-    state["brand"] = canonical
-    state["brand_changed_at"] = now.isoformat(timespec="seconds")
-    return state
+    """Совместимость: выбор марки = своя машина только с маркой."""
+    return choose_car(state, brand, now=now)
+
+
+def car_title(state):
+    car = state.get("car") or {}
+    if not car:
+        return "машина не выбрана"
+    return " ".join(x for x in [car.get("brand"), car.get("model"), car.get("year")] if x)
+
+
+def parse_car_args(argv):
+    """Разобрать: Opel Astra 1999 / Land Rover Discovery 2015 --vin XXX."""
+    args = list(argv); vin = ""
+    if "--vin" in args:
+        i = args.index("--vin"); vin = args[i+1] if i+1 < len(args) else ""; del args[i:i+2]
+    year = ""
+    if args and re.fullmatch(r"(19|20)\d\d", args[-1]):
+        year = args.pop()
+    for n in (3, 2, 1):
+        if len(args) >= n and normalize_brand(" ".join(args[:n])):
+            return " ".join(args[:n]), " ".join(args[n:]), year, vin
+    raise ValueError("Пиши так: avdiag car Opel Astra 1999 (VIN необязательно: --vin ...)")
 
 
 def accept_commercial(state, now=None):
@@ -156,7 +219,7 @@ def visible_methods(methods, state):
     """
     if state.get("mode") == "commercial":
         return list(methods)
-    brand = state.get("brand")
+    brand = (state.get("car") or {}).get("brand") or state.get("brand")
     out = []
     for method in methods:
         brands = getattr(method, "brands", []) or []
@@ -165,60 +228,88 @@ def visible_methods(methods, state):
     return out
 
 
-def next_case_date(state):
-    """Дата, с которой домашнему пользователю можно новую неисправность."""
-    started = _parse_date(state.get("case_started_at"))
-    if not state.get("case_method") or started is None:
-        return None
-    return started + timedelta(days=CASE_PERIOD_DAYS)
+# Разделы, где марки реально различаются: заголовок раздела называет
+# марки. Дома виден раздел своей марки и общие разделы, коммерчески всё.
+_SECTION_BRAND_WORDS = {
+    "Volkswagen": ["volkswagen", "vag"], "Audi": ["audi", "vag"],
+    "Skoda": ["skoda", "vag"], "Mercedes-Benz": ["mercedes", "мерседес"],
+    "BMW": ["bmw"], "Toyota": ["toyota"], "Lexus": ["lexus"],
+    "Nissan": ["nissan"], "Renault": ["renault"], "Dacia": ["dacia"],
+    "Peugeot": ["peugeot"], "Citroen": ["citroën", "citroen"],
+    "Opel": ["opel"], "Chevrolet": ["chevrolet"], "Ford": ["ford"],
+    "Hyundai": ["hyundai"], "Kia": ["kia"], "Mazda": ["mazda"],
+    "Mitsubishi": ["mitsubishi"], "Honda": ["honda"], "Volvo": ["volvo"],
+    "Land Rover": ["land rover"], "Jaguar": ["jaguar"],
+    "Porsche": ["porsche"], "Fiat": ["fiat"], "Jeep": ["jeep"],
+    "Subaru": ["subaru"], "Suzuki": ["suzuki"], "Daewoo": ["daewoo"],
+    "Lada": ["lada", "ваз"], "UAZ": ["уаз", "uaz"], "GAZ": ["газ", "gaz"],
+    "Geely": ["geely"], "Belgee": ["belgee"], "BYD": ["byd"],
+    "Zeekr": ["zeekr"], "Lynk & Co": ["lynk"], "Voyah": ["voyah"],
+    "Li Auto": ["li auto"], "Chery": ["chery"], "Haval": ["haval"],
+    "Changan": ["changan"], "MG": ["mg/saic", " mg "], "Tesla": ["tesla"],
+}
+
+
+def section_brands(title):
+    low = " " + title.lower() + " "
+    return {b for b, words in _SECTION_BRAND_WORDS.items()
+            if any(w in low for w in words)}
+
+
+def filter_method_text(text, state):
+    """Дома убрать разделы чужих марок, оставив общую базу и свою марку."""
+    if state.get("mode") == "commercial":
+        return text
+    own = (state.get("car") or {}).get("brand") or state.get("brand")
+    out, hidden = [], 0
+    parts = re.split(r"(?m)(?=^## )", text)
+    for part in parts:
+        m = re.match(r"## (.+)", part)
+        brands = section_brands(m.group(1)) if m else set()
+        if brands and own not in brands:
+            hidden += 1
+            continue
+        out.append(part)
+    if hidden:
+        out.append(f"\n\n_Домашний тариф: разделов по другим маркам скрыто: {hidden}. "
+                   "Общая база и своя машина открыты полностью, все марки — "
+                   "коммерческий режим._\n")
+    return "".join(out)
 
 
 def can_start_case(state, method_filename, now=None):
-    """Можно ли начать кейс неисправности на этом тарифе.
-
-    Дома бесплатно: одна неисправность в неделю. Ту же методику в
-    течение недели можно продолжать и перезапускать. Безопасность и
-    базовые проверки — всегда. Коммерческий режим и СТО — без лимита.
-    Возвращает (можно, дата_следующей_или_None).
-    """
-    if state.get("mode") == "commercial":
-        return True, None
-    if method_filename in EXEMPT_METHODS:
-        return True, None
-    now = now or datetime.now()
-    allowed = next_case_date(state)
-    if allowed is None or now >= allowed:
-        return True, None
-    if state.get("case_method") == method_filename:
-        return True, allowed
-    return False, allowed
+    """Неисправности дома без лимита: граница — одна своя машина."""
+    return True, None
 
 
 def register_case(state, method_filename, now=None):
-    """Записать начало кейса. ValueError, если недельный лимит исчерпан."""
-    now = now or datetime.now()
-    ok, allowed = can_start_case(state, method_filename, now=now)
-    if not ok:
-        raise ValueError(
-            f"Дома бесплатно одна неисправность в неделю. Текущая: "
-            f"{state.get('case_method')}. Новую можно с "
-            f"{allowed:%Y-%m-%d}. Безопасность и базовые проверки "
-            "открыты всегда, без лимита — коммерческий режим: "
-            "avdiag commercial accept")
-    if (state.get("mode") != "commercial"
-            and method_filename not in EXEMPT_METHODS
-            and state.get("case_method") != method_filename):
-        state["case_method"] = method_filename
-        state["case_started_at"] = now.isoformat(timespec="seconds")
+    """Кейс не лимитируется ни дома, ни коммерчески."""
     return state
 
 
-def sto_payment(income_month_byn, workplaces=1):
+def quarterly_report(income_byn, period="", name=""):
+    """Одна форма квартального коммерческого отчёта, текст для отправки."""
+    income = float(income_byn)
+    if income < 0:
+        raise ValueError("Доход не может быть отрицательным")
+    due = round(income * 0.01, 2)
+    return ("Отчёт avto-diagnost за квартал\n"
+            f"Период: {period or '[год, квартал]'}\n"
+            f"Кто: {name or '[имя / ИП / СТО]'}\n"
+            f"Доход от работ с программой: {income:g} BYN\n"
+            f"Платёж 1%: {due:g} BYN\n"
+            "Дохода не было — этот же отчёт с нулём.\n")
+
+
+def sto_payment(income_month_byn, workplaces=1, first_year=True):
     """Платёж СТО за полную версию за месяц, BYN.
 
-    Подписка 120 BYN первое рабочее место, 90 каждое следующее.
-    Подписка засчитывается в 1% от дохода: платится большее из
-    подписки и 1%, но не выше потолка 500 BYN за рабочее место.
+    Разговорная версия для первого клиента: первый год просто
+    фиксированная подписка 120 BYN первое рабочее место, 90 каждое
+    следующее. Процент подключается только при большом доходе —
+    выше 50 000 BYN/месяц: тогда платится большее из подписки и 1%,
+    но не выше потолка 500 BYN за рабочее место. После первого года
+    та же формула без порога. Честно в документах, просто в разговоре.
     """
     income = float(income_month_byn)
     places = int(workplaces)
@@ -229,45 +320,43 @@ def sto_payment(income_month_byn, workplaces=1):
     subscription = 120.0 + 90.0 * (places - 1)
     percent = income * 0.01
     cap = 500.0 * places
-    payment = min(max(subscription, percent), cap)
+    if first_year and income <= 50000:
+        payment = subscription
+    else:
+        payment = min(max(subscription, percent), cap)
     return {
         "income_byn": income,
         "workplaces": places,
         "subscription_byn": subscription,
         "percent_byn": percent,
         "cap_byn": cap,
-        "payment_byn": payment,
+        "payment_byn": payment, "first_year": bool(first_year),
     }
 
 
 def render_tariff(state):
     lines = ["Тариф avto-diagnost (публичная версия без ИИ):"]
     if state.get("mode") == "commercial":
-        lines.append("  Режим: коммерческий, все марки открыты.")
+        lines.append("  Режим: коммерческий, все марки и машины открыты, без лимита.")
         lines.append("  Платёж: 1% от дохода от работ с программой, "
                      "отчёт и оплата ежеквартально (COMMERCIAL-LICENSE).")
         if state.get("commercial_accepted_at"):
             lines.append(f"  Лицензия принята: "
                          f"{state['commercial_accepted_at'][:10]}")
     else:
-        lines.append("  Режим: домашний бесплатный, одна марка.")
-        if state.get("brand"):
-            lines.append(f"  Выбранная марка: {state['brand']}")
-            allowed = next_brand_change(state)
+        lines.append("  Режим: домашний бесплатный, одна своя машина.")
+        if state.get("car"):
+            lines.append(f"  Своя машина: {car_title(state)}")
+            allowed = next_car_change(state)
             if allowed is not None:
-                lines.append(f"  Сменить марку можно с {allowed:%Y-%m-%d} "
-                             f"(раз в {BRAND_CHANGE_DAYS} дней).")
+                lines.append(f"  Сменить машину можно с {allowed:%Y-%m-%d} "
+                             f"(раз в {CAR_CHANGE_DAYS} дней).")
         else:
-            lines.append("  Марка ещё не выбрана: avdiag brand Opel "
-                         "(список: avdiag brands)")
-        lines.append("  Одна неисправность в неделю; ту же можно продолжать. "
-                     "Безопасность и базовые проверки — всегда.")
-        allowed_case = next_case_date(state)
-        if allowed_case is not None and state.get("case_method"):
-            lines.append(f"  Текущая неисправность: {state['case_method']}, "
-                         f"новая с {allowed_case:%Y-%m-%d}.")
-        lines.append("  Общие методики доступны всегда. Все марки и без "
-                     "лимита недели — коммерческий режим: "
+            lines.append("  Машина ещё не выбрана: avdiag car Opel Astra 1999 "
+                         "(список марок: avdiag brands)")
+        lines.append("  Неисправности по своей машине — без лимита. Общие "
+                     "методики, безопасность и базовые проверки — всегда.")
+        lines.append("  Много чужих машин — коммерческий режим: "
                      "avdiag commercial accept")
     lines.append("  Полная версия для СТО (ИИ-бот, подписчики, статистика, "
                  "обновления, контроль) — платная, обычным людям не нужна. "

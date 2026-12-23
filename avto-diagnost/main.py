@@ -8,8 +8,9 @@
 """
 import sys
 
-from avto.tariff import (BRANDS, accept_commercial, choose_brand,
-                         register_case,
+from avto.tariff import (BRANDS, accept_commercial, car_title, choose_brand,
+                         choose_car, filter_method_text, parse_car_args,
+                         quarterly_report, register_case,
                          load_state, render_tariff, save_state, sto_payment,
                          visible_methods)
 from avto.core import (Protocol, RepairJournal, extract_checklist,
@@ -68,12 +69,13 @@ def ask_float(prompt, example="", default=None):
                   "например 12,5.")
 
 
-def show_method(method):
+def show_method(method, state=None):
     print(f"\n=== {method.title} ===")
     if method.hv:
         print("ВНИМАНИЕ: высоковольтная тема. Нет мануала модели, обучения "
               "и СИЗ — нет HV-работы, только 12 В и сканер.")
-    for title, body in sections(method.text()):
+    text = filter_method_text(method.text(), state) if state else method.text()
+    for title, body in sections(text):
         print(f"\n## {title}\n")
         print(body)
         raw = input("\nEnter — следующий раздел, «назад» — в меню: ")
@@ -93,7 +95,7 @@ def run_checklist(method, vehicle_title, symptom_title, car="", complaint="", st
     if not steps:
         print("В этой методике нет отдельного чек-листа. Покажу её целиком, "
               "чтобы ничего не потерять.")
-        show_method(method)
+        show_method(method, state=state)
         return None
     print(f"\n=== Чек-лист: {method.title} ===")
     print("Идём по порядку и не прыгаем через проверки.")
@@ -175,7 +177,7 @@ def method_action(method, vehicle_title, symptom_title, car="", complaint="", st
         return run_checklist(method, vehicle_title, symptom_title,
                              car=car, complaint=complaint, state=state)
     if idx == 1:
-        show_method(method)
+        show_method(method, state=state)
     return None
 
 
@@ -379,32 +381,35 @@ def tariff_menu(state):
     print()
     print(render_tariff(state))
     idx = ask_choice(
-        "Тариф и марка:",
-        ["Выбрать/сменить домашнюю марку (раз в 30 дней)",
+        "Тариф и своя машина:",
+        ["Выбрать/сменить свою машину (раз в 30 дней)",
          "Список марок",
-         "Принять коммерческую лицензию: все марки, 1% от дохода",
+         "Принять коммерческую лицензию: все машины, 1% от дохода",
          "Расчёт полной версии для СТО"],
-        hint="дома бесплатно одна марка, зарабатываешь — коммерческий режим")
+        hint="дома бесплатно одна своя машина без лимита неисправностей, зарабатываешь — коммерческий режим")
     if idx == 0:
-        brand = ask_text("Марка автомобиля", "Opel")
+        brand = ask_text("Марка своей машины", "Opel")
         if brand:
+            model = ask_text("Модель", "Astra G") or ""
+            year = ask_text("Год", "1999") or ""
+            vin = ask_text("VIN, необязательно, хранится только хеш локально") or ""
             try:
-                choose_brand(state, brand)
+                choose_car(state, brand, model, year, vin)
                 save_state(state)
-                print(f"Домашняя марка: {state['brand']}")
+                print(f"Своя машина: {car_title(state)}")
             except ValueError as exc:
                 print(exc)
     elif idx == 1:
         print(", ".join(BRANDS))
     elif idx == 2:
-        print("Коммерческое использование: все марки, платёж 1% от дохода")
+        print("Коммерческое использование: все машины, платёж 1% от дохода")
         print("от работ с программой, отчёт и оплата ежеквартально.")
         print("Полные условия: COMMERCIAL-LICENSE.")
         confirm = ask_text("Напиши ПРИНИМАЮ, чтобы включить коммерческий режим")
         if confirm and confirm.strip().upper() == "ПРИНИМАЮ":
             accept_commercial(state)
             save_state(state)
-            print("Коммерческий режим включён, все марки открыты.")
+            print("Коммерческий режим включён, все машины открыты.")
             print("Перезапусти программу, чтобы список методик обновился.")
         else:
             print("Не включил. Домашний режим остался как был.")
@@ -441,10 +446,11 @@ def print_help():
   avdiag journal                 последние записи журнала ремонтов
   avdiag journal Astra           поиск по журналу
   avdiag buycheck                проверка перед покупкой машины
-  avdiag tariff                  тариф: дома одна марка, коммерчески все
-  avdiag brands                  список марок для домашнего тарифа
-  avdiag brand Opel              выбрать домашнюю марку (смена раз в 30 дней)
-  avdiag commercial accept       принять коммерческую лицензию, все марки
+  avdiag tariff                  тариф: дома одна своя машина, коммерчески все
+  avdiag brands                  список марок
+  avdiag car Opel Astra 1999     своя машина дома (смена раз в 30 дней)
+  avdiag commercial accept       принять коммерческую лицензию, все машины
+  avdiag report 10000            одна форма квартального отчёта, доход BYN
   avdiag sto 10000 1             расчёт полной версии СТО: доход BYN, мест
   avdiag license                 условия: личное бесплатно, коммерческое 1%
   avdiag help                    эта подсказка
@@ -526,11 +532,21 @@ def main(argv=None):
         if command in ("brands", "марки"):
             print(", ".join(BRANDS))
             return 0
-        if command in ("brand", "марка") and len(argv) > 1:
+        if command in ("car", "машина", "brand", "марка") and len(argv) > 1:
             try:
-                choose_brand(state, " ".join(argv[1:]))
+                brand, model, year, vin = parse_car_args(argv[1:])
+                choose_car(state, brand, model, year, vin)
                 save_state(state)
-                print(f"Домашняя марка: {state['brand']}")
+                print(f"Своя машина: {car_title(state)}")
+                print("Неисправности по ней дома без лимита.")
+                return 0
+            except ValueError as exc:
+                print(exc)
+                return 2
+        if command in ("report", "отчёт", "отчет") and len(argv) > 1:
+            try:
+                print(quarterly_report(float(argv[1].replace(",", ".")),
+                                       period=" ".join(argv[2:])))
                 return 0
             except ValueError as exc:
                 print(exc)
@@ -539,7 +555,7 @@ def main(argv=None):
             if len(argv) > 1 and argv[1].lower() in ("accept", "принимаю"):
                 accept_commercial(state)
                 save_state(state)
-                print("Коммерческий режим включён, все марки открыты.")
+                print("Коммерческий режим включён, все машины открыты.")
                 print("Платёж 1% от дохода, отчёт ежеквартально: "
                       "COMMERCIAL-LICENSE.")
                 return 0
@@ -563,12 +579,12 @@ def main(argv=None):
             print(f"1% от дохода: {r['percent_byn']:g} BYN, "
                   f"потолок: {r['cap_byn']:g} BYN")
             print(f"Итого за месяц: {r['payment_byn']:g} BYN "
-                  "(большее из подписки и 1%, подписка засчитывается)")
+                  "(первый год просто подписка, процент только при доходе выше 50000)")
             return 0
         if command in ("license", "лицензия"):
-            print("Дома бесплатно одна выбранная марка, смена раз в 30 дней:")
-            print("своя машина, семья, учёба, бесплатная помощь без дохода.")
-            print("Коммерческое использование без ИИ — все марки по коммерческой")
+            print("Дома бесплатно одна своя машина, смена раз в 30 дней,")
+            print("неисправности по ней без лимита: семья, учёба, помощь без дохода.")
+            print("Коммерческое использование без ИИ — все машины по коммерческой")
             print("лицензии: 1% от дохода от использования программы, отчёт и")
             print("оплата ежеквартально. Полные условия: LICENSE и")
             print("COMMERCIAL-LICENSE. Твой тариф: avdiag tariff")
@@ -606,7 +622,7 @@ def main(argv=None):
              "Калькуляторы: падение напряжения и утечка тока",
              "Проверка перед покупкой машины",
              "HV-безопасность гибрид/электро",
-             "Тариф и марка: дома одна, коммерчески все"],
+             "Тариф и своя машина: дома одна, коммерчески все"],
             hint="если машина уже перед тобой, выбирай первый пункт", footer="Идея: Геннадий Веренич · Реализация: Muse")
         if idx is None:
             print("Пока. Протоколы и журнал сохранены в домашней папке.")
@@ -648,7 +664,7 @@ def main(argv=None):
         elif idx == 8:
             hv = [m for m in methods if m.filename == "hv-bezopasnost.md"]
             if hv:
-                show_method(hv[0])
+                show_method(hv[0], state=state)
             else:
                 print("Методику HV-безопасности не нашёл в папке methods/. "
                       "Проверь, что программа распакована полностью.")

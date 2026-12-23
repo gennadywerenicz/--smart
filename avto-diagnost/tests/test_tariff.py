@@ -3,7 +3,8 @@ from datetime import datetime, timedelta
 
 from avto.core import list_methods, load_catalog
 from avto.tariff import (accept_commercial, can_start_case, choose_brand,
-                         load_state, register_case,
+                         choose_car, filter_method_text, load_state,
+                         parse_car_args, quarterly_report, register_case,
                          normalize_brand, save_state, sto_payment,
                          visible_methods)
 
@@ -71,57 +72,70 @@ class TestTariff(unittest.TestCase):
             self.assertEqual(loaded["brand"], "Opel")
             self.assertEqual(loaded["mode"], "home")
 
-    def test_one_case_per_week_home(self):
-        state = {"mode": "home", "brand": "Opel", "brand_changed_at": "",
-                 "commercial_accepted_at": "", "case_method": "",
-                 "case_started_at": ""}
-        register_case(state, "zapusk-starter.md", now=self.now)
-        # Ту же неисправность можно продолжать всю неделю.
-        register_case(state, "zapusk-starter.md",
-                      now=self.now + timedelta(days=3))
-        # Другую в течение недели нельзя.
-        ok, allowed = can_start_case(state, "zazhiganie.md",
-                                     now=self.now + timedelta(days=6))
-        self.assertFalse(ok)
-        self.assertEqual(allowed, self.now + timedelta(days=7))
+    def test_home_car_unlimited_faults(self):
+        state = {"mode": "home", "car": None, "brand": None,
+                 "car_changed_at": "", "commercial_accepted_at": ""}
+        choose_car(state, "Opel", "Astra G", "1999", vin="W0L0TGF08X1234567",
+                   now=self.now)
+        self.assertNotIn("W0L0", str(state))  # VIN только хешем
+        for i, fn in enumerate(["zapusk-starter.md", "zazhiganie.md",
+                                "toplivo-benzin.md", "utechka-toka.md"]):
+            ok, _ = can_start_case(state, fn, now=self.now)
+            self.assertTrue(ok)
+            register_case(state, fn, now=self.now)
+        # Чужая машина раньше 30 дней запрещена, через 30 разрешена.
         with self.assertRaises(ValueError):
-            register_case(state, "zazhiganie.md",
-                          now=self.now + timedelta(days=6))
-        # Через неделю можно новую.
-        register_case(state, "zazhiganie.md",
-                      now=self.now + timedelta(days=7))
-        self.assertEqual(state["case_method"], "zazhiganie.md")
+            choose_car(state, "Toyota", "Corolla", "2015",
+                       now=self.now + timedelta(days=29))
+        choose_car(state, "Toyota", "Corolla", "2015",
+                   now=self.now + timedelta(days=30))
+        self.assertEqual(state["car"]["brand"], "Toyota")
 
     def test_safety_and_basic_always(self):
-        state = {"mode": "home", "brand": "Opel", "brand_changed_at": "",
-                 "commercial_accepted_at": "", "case_method": "",
-                 "case_started_at": ""}
-        register_case(state, "zapusk-starter.md", now=self.now)
+        state = {"mode": "home", "car": None, "brand": None,
+                 "car_changed_at": "", "commercial_accepted_at": ""}
         for exempt in ("bazovye-proverki.md", "hv-bezopasnost.md"):
-            ok, _ = can_start_case(state, exempt,
-                                   now=self.now + timedelta(days=1))
+            ok, _ = can_start_case(state, exempt, now=self.now)
             self.assertTrue(ok)
-            register_case(state, exempt, now=self.now + timedelta(days=1))
-        # Освобождённые не съедают и не сбрасывают недельный кейс.
-        self.assertEqual(state["case_method"], "zapusk-starter.md")
+        names = {m.filename for m in visible_methods(self.methods, state)}
+        self.assertIn("bazovye-proverki.md", names)
+        self.assertIn("hv-bezopasnost.md", names)
 
-    def test_commercial_no_case_limit(self):
-        state = {"mode": "home", "brand": "Opel", "brand_changed_at": "",
-                 "commercial_accepted_at": "", "case_method": "",
-                 "case_started_at": ""}
-        register_case(state, "zapusk-starter.md", now=self.now)
+    def test_brand_sections_home_vs_commercial(self):
+        text = "# T\n\n## Общие проверки\nтекст\n\n## Opel/GM до PSA\nопель\n\n## Ford, Lincoln\nфорд\n"
+        state = {"mode": "home", "car": None, "brand": None,
+                 "car_changed_at": "", "commercial_accepted_at": ""}
+        choose_car(state, "Opel", "Astra", "1999", now=self.now)
+        home = filter_method_text(text, state)
+        self.assertIn("Общие проверки", home)
+        self.assertIn("Opel/GM", home)
+        self.assertNotIn("Ford, Lincoln", home)
         accept_commercial(state, now=self.now)
+        self.assertIn("Ford, Lincoln", filter_method_text(text, state))
+
+    def test_parse_car_and_report(self):
+        self.assertEqual(parse_car_args(["Land", "Rover", "Discovery", "2015"]),
+                         ("Land Rover", "Discovery", "2015", ""))
+        self.assertIn("Платёж 1%: 100 BYN", quarterly_report(10000, "2027 Q1"))
+        self.assertIn("Платёж 1%: 0 BYN", quarterly_report(0))
+
+    def test_commercial_no_limits(self):
+        state = {"mode": "home", "car": None, "brand": None,
+                 "car_changed_at": "", "commercial_accepted_at": ""}
+        choose_car(state, "Opel", "Astra", "1999", now=self.now)
+        accept_commercial(state, now=self.now)
+        choose_car(state, "Toyota", "Corolla", "2015", now=self.now)
         register_case(state, "zazhiganie.md", now=self.now)
-        register_case(state, "toplivo-benzin.md", now=self.now)
+        self.assertEqual(len(visible_methods(self.methods, state)),
+                         len(self.methods))
 
     def test_sto_payment_examples(self):
-        # Доход 10 000: 1% = 100, платится подписка 120.
+        # Первый год просто подписка, процент только при большом доходе.
         self.assertEqual(sto_payment(10000, 1)["payment_byn"], 120)
-        # Доход 30 000: 1% = 300, подписка засчитана.
-        self.assertEqual(sto_payment(30000, 1)["payment_byn"], 300)
-        # Доход 100 000: 1% = 1000, потолок 500 за место.
+        self.assertEqual(sto_payment(30000, 1)["payment_byn"], 120)
         self.assertEqual(sto_payment(100000, 1)["payment_byn"], 500)
-        # Два места: подписка 210, потолок 1000.
+        # После первого года формула без порога.
+        self.assertEqual(sto_payment(30000, 1, first_year=False)["payment_byn"], 300)
         r = sto_payment(10000, 2)
         self.assertEqual(r["subscription_byn"], 210)
         self.assertEqual(r["payment_byn"], 210)
