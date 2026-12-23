@@ -1,12 +1,5 @@
 # selhoz-spravochnik — farm and village reference (Belarus/Russia)
 
-Concept & Creative Director: Gennady Werenicz · System Architecture & Implementation: Muse
-
-Offline knowledge base for a city person moving to the village:
-animals, plants, village know-how, emergency sections, search,
-notes journal and cost calculator. Debian terminal program, pure
-Python, no dependencies. Main materials are in Russian; the local
-model in the bot translates answers.
 
 > ⚠ **Предупреждение.** Информация справочная и показывает возможности справочника, а не инструкция для повторения. Лечение, операции, убой, обработки препаратами и опасные работы — у специалистов: ветеринар, агроном, электрик, печник. Препараты и лекарства — только по этикетке, регистрации в РБ/РФ и назначению ветеринара, дозировки здесь не выдумываются и не заменяют инструкцию. Карантинные болезни и массовый падёж — изоляция и немедленно ветеринарная служба, не лечение по справочнику.
 
@@ -178,3 +171,9 @@ selhoz-ask --no-model "варроа зимовка"
 
 Данные лежат отдельными файлами в `data/` по видам и разделам; новый файл
 вида по шаблону подхватывается сам, список видов в коде не зашит.
+
+---
+
+About: Offline farm and village knowledge base: animals, plants, village know-how, emergency sections, search, notes journal and cost calculator. Debian terminal program, pure Python, no dependencies. Main materials are in Russian; the local model in the bot translates answers.
+
+Concept & Creative Director: Gennady Werenicz · System Architecture & Implementation: Muse

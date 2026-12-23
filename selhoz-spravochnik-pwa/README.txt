@@ -1,13 +1,6 @@
 Selhoz Reference for phone (PWA)
 ================================
 
-Concept & Creative Director: Gennady Werenicz · System Architecture & Implementation: Muse
-
-Offline farm and village reference: animals, plants, village
-knowledge base, search, notes journal and cost calculator.
-Main materials are in Russian; the local model in the bot
-translates answers.
-
 ПРЕДУПРЕЖДЕНИЕ: информация справочная, показывает возможности
 справочника, а не инструкция для повторения. Лечение, операции,
 убой, обработки препаратами и опасные работы — у специалистов:
@@ -56,5 +49,7 @@ https://gennadywerenicz.github.io/--smart/selhoz-spravochnik-pwa/
 
 Журнал хранится в localStorage браузера на телефоне. Чистка данных
 браузера его сотрёт — важное скачивай кнопкой «Скачать журнал файлом».
+
+About: Offline farm and village reference: animals, plants, village knowledge base, search, notes journal and cost calculator. Main materials are in Russian; the local model in the bot translates answers.
 
 Concept & Creative Director: Gennady Werenicz · System Architecture & Implementation: Muse

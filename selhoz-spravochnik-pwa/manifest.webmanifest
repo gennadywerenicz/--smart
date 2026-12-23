@@ -1,7 +1,7 @@
 {
   "name": "Selhoz Reference",
   "short_name": "Selhoz",
-  "description": "Offline farm and village reference for Belarus/Russia: animals, plants, village knowledge base, search, notes journal and cost calculator. Concept & Creative Director: Gennady Werenicz · System Architecture & Implementation: Muse",
+  "description": "Offline farm and village reference for Belarus/Russia: animals, plants, village knowledge base, search, notes journal and cost calculator.",
   "lang": "ru",
   "start_url": ".",
   "scope": ".",

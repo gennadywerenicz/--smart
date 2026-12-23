@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """selhoz-spravochnik — farm and village reference (Belarus/Russia) for Debian.
-Concept & Creative Director: Gennady Werenicz · System Architecture & Implementation: Muse.
 
 Меню: Растения / Животные -> категория -> вид -> раздел.
 Поиск по названию, симптому и проблеме. Журнал заметок.
@@ -329,9 +328,11 @@ def interactive(catalog):
             (ui["calc"], "calc"),
             (ui["journal"], "journal"),
             (ui["language"], "language"),
-        ], footer="Concept & Creative Director: Gennady Werenicz · System Architecture & Implementation: Muse")
+        ])
         if choice is None:
             print(ui["bye"])
+            print()
+            print("Concept & Creative Director: Gennady Werenicz · System Architecture & Implementation: Muse")
             return
         if choice in GROUPS:
             category_menu(catalog, choice)

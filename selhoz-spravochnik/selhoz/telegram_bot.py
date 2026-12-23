@@ -546,6 +546,7 @@ class BotApp:
                 "закрыть обращение",
                 "Тарифы: " + ", ".join(sorted(self.store.plans)),
             ]
+        lines.append("")
         lines.append(CREDIT)
         return "\n".join(lines)
 
