@@ -459,6 +459,8 @@ class BotApp:
 
         if command in ("/start", "/help", "помощь"):
             return Reply(self._help(user_id, is_admin))
+        if command in ("/language", "/lang", "/язык"):
+            return Reply(self._set_language(user_id, arg))
         if command in ("/my", "/mystats", "/остаток"):
             return Reply(self._my(user_id))
         if command in ("/grant", "/revoke", "/extend", "/list",
@@ -522,7 +524,9 @@ class BotApp:
             lines.append("/case — текущий кейс, /history — шаги, "
                          "/close — закрыть кейс, /human — нужен человек, "
                          "/rate 1-5 — оценить ответ.")
-            lines.append("/my — твой остаток и статистика.")
+            lines.append("/my — твой остаток и статистика. "
+                         "/language ru|en|pl|es|auto — язык ответов; "
+                         "материалы русские, бот переводит моделью.")
         else:
             lines.append(self._denied_text(user_id, state, sub))
         if is_admin:
@@ -592,13 +596,43 @@ class BotApp:
         return "\n".join(lines)
 
     # -- кейсы, шаблон приёма, вопрос подписчика ------------------------------
-    def _language(self, text, case=None):
+    def _language(self, text, case=None, user_id=None):
+        # Явный выбор пользователя (/language) сильнее автоопределения.
+        if user_id is not None:
+            pref = self.store.get_meta(f"language:{user_id}", "auto")
+            if pref in ("ru", "en", "pl", "es"):
+                return pref
         configured = str(self.config.get("default_language") or "auto")
         if configured in ("ru", "en", "pl", "es"):
             return configured
         if case and case.get("language") and len((text or "").split()) < 4:
             return case["language"]
         return detect_language(text)
+
+    def _set_language(self, user_id, arg):
+        names = {"ru": "русский", "en": "English", "pl": "polski",
+                 "es": "español"}
+        choice = (arg or "").strip().lower()
+        aliases = {"русский": "ru", "russian": "ru", "english": "en",
+                   "английский": "en", "polski": "pl", "польский": "pl",
+                   "español": "es", "espanol": "es", "испанский": "es"}
+        choice = aliases.get(choice, choice)
+        if choice in names:
+            self.store.set_meta(f"language:{user_id}", choice)
+            return (f"Язык ответов: {names[choice]}. Материалы справочника "
+                    "русские, бот переводит ответ моделью. "
+                    "/language auto — снова по языку вопроса.")
+        if choice == "auto":
+            self.store.set_meta(f"language:{user_id}", "auto")
+            return ("Язык ответов: авто, по языку вопроса "
+                    "(RU/EN/PL/ES). Материалы справочника русские, "
+                    "бот переводит ответ моделью.")
+        current = self.store.get_meta(f"language:{user_id}", "auto")
+        return ("Выбор языка ответов: /language ru — русский, "
+                "/language en — English, /language pl — polski, "
+                "/language es — español, /language auto — по языку "
+                f"вопроса. Сейчас: {current}. Материалы справочника "
+                "русские, бот переводит ответ моделью.")
 
     def _require_active(self, user_id):
         state, sub = self.store.access_state(user_id)
@@ -614,7 +648,7 @@ class BotApp:
         old = self.store.get_open_case(user_id)
         if old:
             self.store.close_case(old["id"])
-        language = self._language(arg or "новый кейс")
+        language = self._language(arg or "новый кейс", user_id=user_id)
         intake = parse_intake(arg) if arg else {}
         pending = intake_missing(intake) if arg else "subject"
         # Одна строка с симптомом: не мучаем вопросами, если уже есть
@@ -726,7 +760,7 @@ class BotApp:
             return Reply("Опиши подробнее: культура или животное, "
                          "возраст/фаза, симптом, сроки, что уже делали. "
                          "Или /new — шаблон приёма по одному.")
-        language = self._language(question, case)
+        language = self._language(question, case, user_id=user_id)
         if not case:
             case = self.store.create_case(
                 user_id, language=language,
@@ -742,7 +776,7 @@ class BotApp:
 
     def _diagnose(self, user_id, sub, case, question,
                   already_logged=False, result_label=""):
-        language = case.get("language") or self._language(question, case)
+        language = self._language(question, case, user_id=user_id)
         limit_reason = self.store.check_limit(sub)
         if limit_reason:
             self.store.log_request(user_id, question, [], "rate_limited",

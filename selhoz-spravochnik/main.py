@@ -14,6 +14,85 @@ from selhoz.core import (GROUPS, all_species, egg_cost, find_species,
                          journal_add, journal_read, load_catalog, meat_cost,
                          milk_cost, search)
 
+# --- выбор языка интерфейса: RU/EN/PL/ES, как в avto-diagnost ---
+# Материалы справочника русские; перевод ответов делает локальная
+# модель в боте (ask.py / Telegram-бот), отдельную базу не плодим.
+LANGUAGES = {"ru": "Русский", "en": "English", "pl": "Polski", "es": "Español"}
+UI = {
+    "ru": {"title": "Сельхоз-справочник РБ/РФ", "menu": "Главное меню",
+           "animals": "Животные ({n} видов)", "plants": "Растения ({n} видов)",
+           "village": "Деревенская база знаний ({n} разделов)",
+           "search": "Поиск по названию, симптому, проблеме",
+           "calc": "Калькулятор себестоимости (яйцо, молоко, мясо)",
+           "journal": "Журнал заметок", "language": "Язык / Language / Język / Idioma",
+           "bye": "До свидания.",
+           "warn": "ПРЕДУПРЕЖДЕНИЕ: информация справочная, показывает возможности справочника, а не инструкция для повторения. Лечение, операции, убой, обработки препаратами и опасные работы — у специалистов: ветеринар, агроном, электрик, печник. Препараты и лекарства — только по этикетке, регистрации в РБ/РФ и назначению ветеринара; дозировки здесь не выдумываются. Карантинные болезни и массовый падёж — изоляция и немедленно ветеринарная служба.",
+           "note": "Материалы справочника русские; перевод ответов делает локальная модель в боте."},
+    "en": {"title": "Farm reference BY/RU", "menu": "Main menu",
+           "animals": "Animals ({n} species)", "plants": "Plants ({n} species)",
+           "village": "Village knowledge base ({n} sections)",
+           "search": "Search by name, symptom, problem",
+           "calc": "Cost calculator (egg, milk, meat)",
+           "journal": "Notes journal", "language": "Language / Язык / Język / Idioma",
+           "bye": "Goodbye.",
+           "warn": "WARNING: reference information showing the reference capabilities, not an instruction to repeat. Treatment, surgery, slaughter, chemical treatments and dangerous work belong to specialists: vet, agronomist, electrician, stove mason. Preparations and medicines only per label, registration and vet prescription; doses are not invented here. Quarantine diseases and mass deaths: isolate and call the veterinary service immediately.",
+           "note": "Reference materials are in Russian; the local model in the bot translates answers."},
+    "pl": {"title": "Poradnik rolniczy BY/RU", "menu": "Menu główne",
+           "animals": "Zwierzęta ({n} gatunków)", "plants": "Rośliny ({n} gatunków)",
+           "village": "Baza wiedzy wiejskiej ({n} działów)",
+           "search": "Szukaj po nazwie, objawie, problemie",
+           "calc": "Kalkulator kosztów (jajko, mleko, mięso)",
+           "journal": "Dziennik notatek", "language": "Język / Язык / Language / Idioma",
+           "bye": "Do widzenia.",
+           "warn": "UWAGA: informacje poglądowe pokazujące możliwości poradnika, a nie instrukcja do powtarzania. Leczenie, operacje, ubój, opryski i niebezpieczne prace należą do specjalistów: weterynarz, agronom, elektryk, zdun. Preparaty i leki tylko według etykiety, rejestracji i zalecenia weterynarza; dawek tu nie wymyślamy. Choroby kwarantannowe i masowe padnięcia: izolacja i natychmiast służba weterynaryjna.",
+           "note": "Materiały poradnika są po rosyjsku; odpowiedzi tłumaczy lokalny model w bocie."},
+    "es": {"title": "Guía agrícola BY/RU", "menu": "Menú principal",
+           "animals": "Animales ({n} especies)", "plants": "Plantas ({n} especies)",
+           "village": "Base de conocimiento rural ({n} secciones)",
+           "search": "Buscar por nombre, síntoma, problema",
+           "calc": "Calculadora de costes (huevo, leche, carne)",
+           "journal": "Diario de notas", "language": "Idioma / Язык / Language / Język",
+           "bye": "Hasta luego.",
+           "warn": "ADVERTENCIA: información de referencia que muestra las capacidades de la guía, no una instrucción para repetir. Tratamiento, operaciones, sacrificio, tratamientos químicos y trabajos peligrosos son de especialistas: veterinario, agrónomo, electricista, pocero de estufas. Preparados y medicamentos solo según etiqueta, registro y prescripción veterinaria; aquí no se inventan dosis. Enfermedades de cuarentena y muertes masivas: aislamiento y servicio veterinario inmediato.",
+           "note": "Los materiales de la guía están en ruso; el modelo local del bot traduce las respuestas."},
+}
+
+def _language_path():
+    return os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                        "data", "language.txt")
+
+def load_language():
+    env = os.environ.get("SELHOZ_LANGUAGE", "").strip().lower()
+    if env in LANGUAGES:
+        return env
+    try:
+        with open(_language_path(), encoding="utf-8") as fh:
+            code = fh.read().strip().lower()
+        if code in LANGUAGES:
+            return code
+    except OSError:
+        pass
+    return "ru"
+
+def save_language(code):
+    try:
+        with open(_language_path(), "w", encoding="utf-8") as fh:
+            fh.write(code + "\n")
+    except OSError:
+        pass
+    return code
+
+def language_menu(current):
+    choice = choose("Язык / Language / Język / Idioma",
+                    [(f"{code.upper()} — {name}", code)
+                     for code, name in LANGUAGES.items()])
+    if choice is None:
+        return current
+    save_language(choice)
+    print(UI[choice]["note"])
+    return choice
+
+
 PAGE = 20  # пунктов меню на страницу
 
 
@@ -232,22 +311,26 @@ def calculator_menu():
 
 def interactive(catalog):
     counts = {g: sum(len(v) for v in catalog[g].values()) for g in GROUPS}
-    print("Сельхоз-справочник РБ/РФ")
+    lang = load_language()
+    ui = UI[lang]
+    print(ui["title"])
     print(f"Животных видов: {counts['zhivotnye']}, растений: {counts['rasteniya']}, "
           f"деревенской базы: {counts.get('derevnya', 0)}.")
-    print("Нормы — ориентиры. Лечение справочно: дозы лекарств по назначению")
-    print("ветеринара и инструкции препарата, сроки ожидания проверяй обязательно.")
+    print(ui["warn"])
+    print(ui["note"])
     while True:
-        choice = choose("Главное меню", [
-            (f"Животные ({counts['zhivotnye']} видов)", "zhivotnye"),
-            (f"Растения ({counts['rasteniya']} видов)", "rasteniya"),
-            (f"Деревенская база знаний ({counts.get('derevnya', 0)} разделов)", "derevnya"),
-            ("Поиск по названию, симптому, проблеме", "search"),
-            ("Калькулятор себестоимости (яйцо, молоко, мясо)", "calc"),
-            ("Журнал заметок", "journal"),
+        ui = UI[lang]
+        choice = choose(ui["menu"], [
+            (ui["animals"].format(n=counts['zhivotnye']), "zhivotnye"),
+            (ui["plants"].format(n=counts['rasteniya']), "rasteniya"),
+            (ui["village"].format(n=counts.get('derevnya', 0)), "derevnya"),
+            (ui["search"], "search"),
+            (ui["calc"], "calc"),
+            (ui["journal"], "journal"),
+            (ui["language"], "language"),
         ], footer="Идея: Геннадий Веренич · Реализация: Muse")
         if choice is None:
-            print("До свидания.")
+            print(ui["bye"])
             return
         if choice in GROUPS:
             category_menu(catalog, choice)
@@ -257,6 +340,8 @@ def interactive(catalog):
             calculator_menu()
         elif choice == "journal":
             journal_menu()
+        elif choice == "language":
+            lang = language_menu(lang)
 
 
 def cmd_list(catalog):

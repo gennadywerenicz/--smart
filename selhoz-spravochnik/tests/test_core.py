@@ -1,4 +1,5 @@
 import os
+import pathlib
 import sys
 import tempfile
 import unittest
@@ -81,6 +82,21 @@ class CatalogTest(unittest.TestCase):
             self.assertIsNone(pattern.search(sp.full_text()),
                               f"{sp.slug}: похожа на выдуманную дозировку")
 
+
+class SafetyLanguageTest(unittest.TestCase):
+    def test_safety_warnings_and_language_ui(self):
+        root = pathlib.Path(__file__).resolve().parents[1]
+        for rel in ["README.md", "main.py", "docs/TELEGRAM-BOT.md",
+                    "data/derevnya/ekstrenno/ekstrenno-pogolovye.md",
+                    "data/derevnya/zashchita/preparaty-zashchity.md",
+                    "data/derevnya/uboy/uboy-i-razdelka.md"]:
+            body = (root / rel).read_text(encoding="utf-8")
+            self.assertIn("не инструкция для повторения", body, rel)
+        import main as main_mod
+        self.assertEqual(set(main_mod.LANGUAGES), {"ru", "en", "pl", "es"})
+        for code in main_mod.LANGUAGES:
+            self.assertIn("warn", main_mod.UI[code])
+            self.assertIn("note", main_mod.UI[code])
 
 class ExpansionTest(unittest.TestCase):
     @classmethod

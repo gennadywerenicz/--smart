@@ -184,6 +184,23 @@ class TestAnswerEngine(unittest.TestCase):
         self.assertIn("ветеринар", forbidden_answer(
             "как кастрировать поросёнка самому дома пошагово"))
 
+    def test_language_choice_saved_and_used(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            app, store, _sent = make_app(tmp)
+            self.assertIn("/language ru", app.dispatch(USER, "U", "", "/language"))
+            self.assertIn("English", app.dispatch(USER, "U", "", "/language en"))
+            self.assertEqual(store.get_meta(f"language:{USER}"), "en")
+            # явный выбор сильнее языка вопроса
+            self.assertEqual(app._language("коза не ест", user_id=USER), "en")
+            app.dispatch(USER, "U", "", "/language auto")
+            self.assertEqual(app._language("коза не ест", user_id=USER), "ru")
+            self.assertIn("polski", app.dispatch(USER, "U", "", "/language pl"))
+            self.assertIn("español", app.dispatch(USER, "U", "", "/language es"))
+    def test_safety_warning_in_prompt(self):
+        prompt = build_prompt("коза не ест", {"fragments": [], "emergency": False})
+        system = prompt[0]["content"]
+        self.assertIn("не инструкция для повторения", system)
+        self.assertIn("ветслужба", system)
     def test_language_and_glossary_expansion(self):
         self.assertEqual(detect_language("tomatoes yellow leaves"), "en")
         self.assertEqual(detect_language(

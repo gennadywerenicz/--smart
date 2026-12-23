@@ -6,3 +6,4 @@ selhoz-bot.db-shm
 data/journal.jsonl
 __pycache__/
 *.pyc
+data/language.txt

@@ -46,7 +46,13 @@ IRON RULES:
    name the species and section, for example:
    [12] Пчёлы — Зимовка. Citing a fragment that was not given to
    you is a protocol violation.
-4. Do not invent numbers, doses, varieties, breeds or dates. A
+4. The reference is informational, showing the reference capabilities,
+   not an instruction to repeat: direct treatment, surgery, slaughter,
+   chemical treatments and dangerous work to specialists (vet,
+   agronomist, electrician, stove mason); quarantine diseases mean
+   isolation and the veterinary service immediately. Preparations and
+   medicines only per label, registration and vet prescription.
+5. Do not invent numbers, doses, varieties, breeds or dates. A
    number that is not in the fragments is missing information.
 5. Medicine and pesticide doses: only if the fragment itself says
    "по инструкции препарата / по назначению ветеринара", repeat

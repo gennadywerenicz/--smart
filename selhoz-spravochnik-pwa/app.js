@@ -9,6 +9,22 @@ const app = document.getElementById("app");
 const JKEY = "selhoz-journal";
 let backFn = null;
 
+const SAFETY_WARNING = "⚠ Предупреждение: информация справочная, показывает возможности справочника, а не инструкция для повторения. Лечение, операции, убой, обработки препаратами и опасные работы — у специалистов: ветеринар, агроном, электрик, печник. Препараты и лекарства — только по этикетке, регистрации в РБ/РФ и назначению ветеринара; дозировки здесь не выдумываются. Карантинные болезни и массовый падёж — изоляция и немедленно ветеринарная служба.";
+const UI_LANGS = {"ru":"Русский","en":"English","pl":"Polski","es":"Español"};
+const UI = {
+ ru:{home:"Справочник",note:"Материалы справочника русские; перевод ответов делает локальная модель в боте.",warn:SAFETY_WARNING},
+ en:{home:"Reference",note:"Reference materials are in Russian; the local model in the bot translates answers.",warn:"WARNING: reference information showing the reference capabilities, not an instruction to repeat. Treatment, surgery, slaughter, chemical treatments and dangerous work belong to specialists. Preparations and medicines only per label, registration and vet prescription; doses are not invented here. Quarantine diseases: isolate and call the veterinary service immediately."},
+ pl:{home:"Poradnik",note:"Materiały poradnika są po rosyjsku; odpowiedzi tłumaczy lokalny model w bocie.",warn:"UWAGA: informacje poglądowe pokazujące możliwości poradnika, a nie instrukcja do powtarzania. Leczenie, operacje, ubój, opryski i niebezpieczne prace należą do specjalistów. Preparaty i leki tylko według etykiety, rejestracji i zalecenia weterynarza; dawek tu nie wymyślamy. Choroby kwarantannowe: izolacja i natychmiast służba weterynaryjna."},
+ es:{home:"Guía",note:"Los materiales de la guía están en ruso; el modelo local del bot traduce las respuestas.",warn:"ADVERTENCIA: información de referencia que muestra las capacidades de la guía, no una instrucción para repetir. Tratamiento, operaciones, sacrificio, tratamientos químicos y trabajos peligrosos son de especialistas. Preparados y medicamentos solo según etiqueta, registro y prescripción veterinaria; aquí no se inventan dosis. Enfermedades de cuarentena: aislamiento y servicio veterinario inmediato."}
+};
+let uiLang = localStorage.getItem("selhoz-language") || "ru";
+if(!UI[uiLang]) uiLang = "ru";
+const warnCard = () => `<div class="card"><span class="hv">${UI[uiLang].warn}</span><p class="muted">${UI[uiLang].note}</p></div>`;
+const langChips = () => `<div class="chips">` + Object.keys(UI_LANGS).map(c =>
+  `<button class="chip ${uiLang===c?"on":""}" data-lang="${c}">${c.toUpperCase()} ${UI_LANGS[c]}</button>`).join("") + `</div>`;
+function bindLang(){ app.querySelectorAll("[data-lang]").forEach(b=>b.onclick=()=>{
+  uiLang=b.dataset.lang; localStorage.setItem("selhoz-language",uiLang); showHome(); }); }
+
 const esc = s => String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
 
 /* ---------- минимальный markdown ---------- */
@@ -73,7 +89,7 @@ function bindItems(){
 function showItem(id){
   const it=byId[id]; if(!it) return;
   const secs=sectionsOf(it.text);
-  let h=`<button class="back" id="back">← Назад</button>`;
+  let h=`<button class="back" id="back">← Назад</button>`+warnCard();
   if(it.steps && it.steps.length)
     h+=`<div class="row"><button class="btn-accent" id="check">Чек-лист по шагам (${it.steps.length})</button></div>`;
   h+=`<p><button id="note">Заметка в журнал</button></p><div id="notebox"></div>`;
@@ -244,12 +260,12 @@ function showJournal(){
 /* ---------- главный экран: группы и категории ---------- */
 function showHome(){
   setTab("home"); backFn=showHome;
-  let h="<h2>Справочник</h2><div class='list'>";
+  let h=warnCard()+langChips()+`<h2>${UI[uiLang].home}</h2><div class='list'>`;
   for(const g of D.groups)
     h+=`<button data-group="${g.id}">${g.title}<span class="meta">${g.count} видов и разделов</span></button>`;
-  h+="</div><p class='muted'>Нормы — ориентиры. Лечение справочно: дозы лекарств по назначению ветеринара и инструкции препарата, сроки ожидания проверяй обязательно.</p>";
+  h+="</div>";
   app.innerHTML=h; window.scrollTo(0,0);
-  app.querySelectorAll("[data-group]").forEach(b=>b.onclick=()=>showGroup(b.dataset.group));
+  bindLang(); app.querySelectorAll("[data-group]").forEach(b=>b.onclick=()=>showGroup(b.dataset.group));
 }
 function showGroup(gid){
   setTab("home"); backFn=()=>showGroup(gid);
