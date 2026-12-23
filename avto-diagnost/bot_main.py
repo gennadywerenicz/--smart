@@ -88,7 +88,8 @@ def main(argv=None):
         mapping = {"grant": "/grant", "revoke": "/revoke",
                    "extend": "/extend", "list": "/list",
                    "stats": "/stats", "user": "/user",
-                   "recent": "/recent"}
+                   "recent": "/recent", "appeals": "/appeals",
+                   "appeal": "/appeal", "closeappeal": "/closeappeal"}
         if command in mapping:
             reply = app.dispatch(
                 admin_id, "admin", "",

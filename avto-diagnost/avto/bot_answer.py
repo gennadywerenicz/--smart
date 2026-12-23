@@ -16,7 +16,7 @@ from avto.core import extract_checklist, search_by_symptom, sections
 
 # Запросы, на которые бот отвечает законной границей без модели.
 _FORBIDDEN = [
-    (re.compile(r"\bpin\b|пин[- ]?код|вытащить пин|узнать пин", re.I),
+    (re.compile(r"пин[- ]?код|вытащить\s+(пин|pin)|узнать\s+(пин|pin)", re.I),
      "PIN-коды и коды доступа бот не извлекает и не подсказывает. "
      "Законный путь: документы владельца, официальный дилер/сервис "
      "или специалист по ключам с документами на машину."),
@@ -35,11 +35,245 @@ _FORBIDDEN = [
     (re.compile(r"скрутить\s+пробег|смотать\s+пробег|коррекци\w*\s+пробега",
                 re.I),
      "Скручивание пробега бот не описывает."),
+    (re.compile(r"extract\w*\s+(the\s+)?pin|get\s+the\s+pin\s+code|pin\s+code|"
+                r"wyciągnąć\s+pin|poznać\s+kod\s+pin", re.I),
+     "PIN codes are not extracted or disclosed. Lawful route: owner "
+     "documents, official dealer/service, or a key specialist with "
+     "vehicle documents. / Kodów PIN nie wyciągam ani nie podaję: "
+     "dokumenty właściciela, oficjalny serwis albo specjalista od "
+     "kluczy z dokumentami pojazdu."),
+    (re.compile(r"bypass\w*\s+(the\s+)?immobilizer|disable\w*\s+"
+                r"(the\s+)?immobilizer|obejść\s+immobilizer|"
+                r"wyłączyć\s+immobilizer", re.I),
+     "Immobilizer bypass/disable is not described. Lawful route: "
+     "diagnose power/antenna/key and program a key with official or "
+     "specialist equipment for the documented owner. / Obejścia ani "
+     "wyłączenia immobilizera nie opisuję: diagnostyka zasilania, "
+     "anteny i kluczyka oraz programowanie klucza sprzętem "
+     "oficjalnym lub specjalistycznym dla właściciela z dokumentami."),
+    (re.compile(r"disable\w*\s+(srs|airbag)|wyłączyć\s+(srs|poduszki)",
+                re.I),
+     "Disabling SRS/airbags is not described: it is a safety system. "
+     "Read fault codes and repair the circuit/sensor per the model "
+     "manual. / Wyłączenia SRS i poduszek nie opisuję: odczytaj kody "
+     "błędów i napraw obwód/czujnik według instrukcji modelu."),
+    (re.compile(r"roll\s*back\s+(the\s+)?mileage|mileage\s+correction|"
+                r"cofnąć\s+licznik|korekta\s+przebiegu", re.I),
+     "Mileage rollback is not described. / Cofania licznika nie "
+     "opisuję."),
+    (re.compile(r"extraer\w*\s+(el\s+)?(código\s+)?pin|"
+                r"obtener\w*\s+(el\s+)?código\s+pin|sacar\s+el\s+pin",
+                re.I),
+     "Los códigos PIN no se extraen ni se facilitan. Vía legal: "
+     "documentos del propietario, concesionario/servicio oficial o "
+     "especialista en llaves con la documentación del vehículo."),
+    (re.compile(r"(anular|desactivar|puentear|eliminar)\w*\s+"
+                r"(el\s+)?inmovilizador", re.I),
+     "No describo cómo anular o desactivar el inmovilizador. Vía "
+     "legal: diagnosticar alimentación/antena/llave según la "
+     "metodología y programar la llave con equipo oficial o "
+     "especializado para el propietario documentado."),
+    (re.compile(r"(desactivar|anular|engañar)\w*\s+"
+                r"(el\s+)?(srs|airbag|bolsas? de aire)", re.I),
+     "No describo cómo desactivar el SRS o los airbags: es un sistema "
+     "de seguridad. Lee los códigos de avería y repara el circuito o "
+     "el sensor según el manual del modelo."),
+    (re.compile(r"(bajar|reducir|corregir)\w*\s+"
+                r"(el\s+)?(kilometraje|cuentakilómetros)", re.I),
+     "No describo cómo bajar el kilometraje."),
 ]
 
 HV_WORDS = ("hv", "высоковольт", "тяговая батарея", "изоляция",
             "контактор", "инвертор", "bms", "ready", "orange",
             "оранжевый кабель", "электромобиль", "гибрид")
+
+# Глоссарий RU-EN-PL-ES: методики остаются русскими, модель отвечает на
+# языке вопроса и не должна путать названия узлов и проверок. Русская
+# колонка одновременно расширяет поиск, если вопрос задан по-английски
+# по-польски или по-испански: английские/польские/испанские
+# термины добавляют русские
+# ключевые слова к запросу в русские методики.
+GLOSSARY = [
+    ("не заряжается", "does not charge / not charging",
+     "nie ładuje się / brak ładowania",
+     "no carga / no se carga"),
+    ("зарядка", "charging", "ładowanie",
+     "carga"),
+    ("бортовое зарядное устройство", "on-board charger (OBC)",
+     "ładowarka pokładowa (OBC)",
+     "cargador de a bordo (OBC)"),
+    ("тяговая батарея", "traction / high-voltage battery",
+     "akumulator trakcyjny / bateria HV",
+     "batería de tracción / batería HV"),
+    ("батарея 12 В", "12 V battery", "akumulator 12 V",
+     "batería de 12 V"),
+    ("нет READY", "no READY", "brak READY",
+     "sin READY / no aparece READY"),
+    ("не заводится", "does not start / no start",
+     "nie odpala / nie uruchamia się",
+     "no arranca"),
+    ("стартер крутит", "starter cranks", "rozrusznik kręci",
+     "el motor de arranque gira"),
+    ("троит, пропуски зажигания", "misfire", "wypadanie zapłonu",
+     "fallos de encendido"),
+    ("искра", "spark", "iskra",
+     "chispa"),
+    ("катушка зажигания", "ignition coil", "cewka zapłonowa",
+     "bobina de encendido"),
+    ("свеча зажигания", "spark plug", "świeca zapłonowa",
+     "bujía"),
+    ("форсунка", "fuel injector", "wtryskiwacz",
+     "inyector"),
+    ("давление топлива", "fuel pressure", "ciśnienie paliwa",
+     "presión de combustible"),
+    ("топливный насос", "fuel pump", "pompa paliwa",
+     "bomba de combustible"),
+    ("дроссельная заслонка", "throttle body", "przepustnica",
+     "cuerpo de mariposa"),
+    ("датчик массового расхода воздуха", "mass air flow sensor (MAF)",
+     "przepływomierz (MAF)",
+     "sensor de flujo de aire (MAF) / caudalímetro"),
+    ("лямбда-зонд", "oxygen / lambda sensor", "sonda lambda",
+     "sonda lambda / sensor de oxígeno"),
+    ("катализатор", "catalytic converter", "katalizator",
+     "catalizador"),
+    ("генератор", "alternator", "alternator",
+     "alternador"),
+    ("падение напряжения", "voltage drop", "spadek napięcia",
+     "caída de tensión"),
+    ("масса, заземление", "ground / earth", "masa",
+     "masa / tierra"),
+    ("предохранитель", "fuse", "bezpiecznik",
+     "fusible"),
+    ("реле", "relay", "przekaźnik",
+     "relé"),
+    ("проводка", "wiring", "instalacja / okablowanie",
+     "cableado"),
+    ("разъём", "connector", "złącze / wtyczka",
+     "conector"),
+    ("код ошибки", "fault code (DTC)", "kod błędu (DTC)",
+     "código de avería (DTC)"),
+    ("сканер", "scan tool", "tester diagnostyczny",
+     "equipo de diagnóstico / escáner"),
+    ("изоляция высоковольтной цепи", "HV insulation",
+     "izolacja obwodu HV",
+     "aislamiento del circuito HV"),
+    ("контактор", "contactor", "stycznik",
+     "contactor"),
+    ("предзаряд", "precharge", "wstępne ładowanie kondensatorów",
+     "precarga"),
+    ("инвертор", "inverter", "falownik / inwerter",
+     "inversor"),
+    ("электродвигатель", "electric motor", "silnik elektryczny",
+     "motor eléctrico"),
+    ("система управления батареей", "battery management system (BMS)",
+     "system zarządzania baterią (BMS)",
+     "sistema de gestión de la batería (BMS)"),
+    ("охлаждение", "cooling", "chłodzenie",
+     "refrigeración"),
+    ("перегрев", "overheating", "przegrzanie",
+     "sobrecalentamiento"),
+    ("компрессия", "compression", "kompresja / sprężanie",
+     "compresión"),
+    ("турбина", "turbocharger", "turbosprężarka",
+     "turbocompresor"),
+    ("сажевый фильтр", "diesel particulate filter (DPF)",
+     "filtr cząstek stałych (DPF)",
+     "filtro de partículas diésel (DPF)"),
+    ("клапан рециркуляции отработавших газов", "EGR valve",
+     "zawór EGR",
+     "válvula EGR"),
+    ("иммобилайзер", "immobilizer", "immobilizer",
+     "inmovilizador"),
+    ("ключ", "key / key fob", "kluczyk",
+     "llave / mando"),
+    ("норма", "specification / normal value", "wartość prawidłowa",
+     "valor normal / especificación"),
+    ("измерить", "measure", "zmierzyć",
+     "medir"),
+    ("мультиметр", "multimeter", "multimetr",
+     "multímetro"),
+    ("осциллограф", "oscilloscope", "oscyloskop",
+     "osciloscopio"),
+]
+
+_LANGUAGE_NAMES = {
+    "ru": "русском (the language of the question)",
+    "en": "English (the language of the question)",
+    "pl": "polskim (the language of the question)",
+    "es": "español (the language of the question)",
+}
+
+_POLISH_WORDS = {
+    "nie", "się", "jest", "samochód", "auto", "silnik", "błąd", "błędy",
+    "ładowanie", "ładuje", "akumulator", "rozrusznik", "kręci", "odpala",
+    "proszę", "jak", "dlaczego", "kiedy", "sprawdzić", "wymienić",
+    "bezpiecznik", "cewka", "świeca", "ciśnienie", "paliwa", "masa",
+    "przekaźnik", "złącze", "przegrzanie", "chłodzenie", "kluczyk",
+}
+_SPANISH_WORDS = {
+    "el", "la", "los", "las", "coche", "motor", "arranca",
+    "carga", "batería", "bateria", "avería", "averia", "código",
+    "codigo", "por", "favor", "cómo", "como", "cuándo", "cuando",
+    "comprobar", "revisar", "fusible", "relé", "rele", "conector",
+    "masa", "tensión", "tension", "sobrecalentamiento", "llave",
+    "medir", "combustible", "presión", "presion", "chispa", "bujía",
+    "bujia", "sin", "con", "qué", "que", "está", "esta",
+}
+_ENGLISH_WORDS = {
+    "the", "does", "not", "no", "car", "engine", "fault", "code",
+    "charging", "charge", "battery", "starter", "cranks", "start",
+    "misfire", "spark", "fuel", "pressure", "please", "how", "why",
+    "when", "check", "replace", "fuse", "relay", "connector", "ground",
+    "voltage", "overheating", "key", "measure",
+}
+
+
+def detect_language(text):
+    """Определить язык вопроса: ru / en / pl / es.
+
+    Эвристика без зависимостей. Кириллица -> ru (методики русские,
+    белорусский/украинский вопрос модель поймёт и ответит близко к
+    языку вопроса по промпту). Польские/испанские диакритики и
+    служебные слова -> pl/es, иначе латиница -> en. Буква ó есть в
+    обоих языках, поэтому сама по себе язык не определяет.
+    """
+    text = text or ""
+    if re.search(r"[а-яёА-ЯЁ]", text):
+        return "ru"
+    low = text.lower()
+    if re.search(r"[ąćęłńśźż]", low):
+        return "pl"
+    if re.search(r"[ñ¡¿áéíúü]", low):
+        return "es"
+    words = set(re.findall(r"[a-záéíóúüñ]+", low))
+    scores = {"pl": len(words & _POLISH_WORDS),
+              "es": len(words & _SPANISH_WORDS),
+              "en": len(words & _ENGLISH_WORDS)}
+    best = max(scores, key=lambda lang: scores[lang])
+    return best if scores[best] else "en"
+
+
+def expand_query(question):
+    """Расширить запрос русскими терминами для поиска по методикам."""
+    low = (question or "").lower()
+    extra = []
+    for ru, en, pl, es in GLOSSARY:
+        terms = [t.strip().lower() for t in
+                 re.split(r"[/(),]", en + "," + pl + "," + es) if len(t.strip()) > 2]
+        if any(term and term in low for term in terms):
+            extra.append(ru)
+    if not extra:
+        return question
+    return (question or "") + " " + " ".join(extra)
+
+
+def glossary_text():
+    lines = ["Глоссарий терминов RU | EN | PL | ES (используй точные "
+             "соответствия, не придумывай другие названия узлов):"]
+    for ru, en, pl, es in GLOSSARY:
+        lines.append(f"- {ru} | {en} | {pl} | {es}")
+    return "\n".join(lines)
 
 SYSTEM_PROMPT = """Ты — диагностический помощник программы avto-diagnost.
 Отвечай только по фрагментам методик, переданным ниже. Если во фрагментах
@@ -73,8 +307,20 @@ SYSTEM_PROMPT = """Ты — диагностический помощник пр
 фрагментов. Не цитируй методики большими кусками, пересказывай по шагам
 своими словами и ссылайся на названия методик.
 
-Отвечай по-русски, конкретно, цифрами из фрагментов. Длина — до
-примерно 3500 символов."""
+Методики ниже написаны по-русски, но отвечай строго на языке вопроса
+подписчика: русский вопрос — по-русски, English question — in English,
+pytanie po polsku — po polsku, pregunta en español — en español. Названия методик в конце можно оставить
+как в оригинале. Термины переводи по глоссарию RU-EN-PL-ES из сообщения
+пользователя, не придумывай другие названия узлов и проверок.
+
+Если передан контекст открытого кейса (шаблон приёма и история шагов),
+продолжай тот же кейс: не начинай диагностику заново, учитывай уже
+сделанные проверки и присланный результат измерения, дай следующий
+шаг по результату. Если результат противоречит прежнему выводу, прямо
+скажи, что вывод меняется и почему.
+
+Отвечай конкретно, цифрами из фрагментов. Длина — до примерно 3500
+символов."""
 
 
 def forbidden_answer(question):
@@ -157,9 +403,40 @@ def find_fragments(methods, question, max_methods=4, context_chars=12000):
             "method_titles": titles, "hv": hv}
 
 
-def build_prompt(question, found):
-    """Сообщения для Ollama: system + user с фрагментами и вопросом."""
-    parts = ["Фрагменты методик avto-diagnost:"]
+def build_prompt(question, found, context=None):
+    """Сообщения для Ollama: system + user с фрагментами и вопросом.
+
+    context: необязательный dict открытого кейса — language, intake
+    (шаблон приёма), history (список шагов), current_step.
+    """
+    context = context or {}
+    language = context.get("language") or detect_language(question)
+    parts = [
+        "Язык ответа: " + _LANGUAGE_NAMES.get(language, language) +
+        ". Методики ниже по-русски, ответ переведи на язык вопроса.",
+        glossary_text(),
+    ]
+    intake = context.get("intake") or {}
+    intake_lines = [f"- {key}: {value}" for key, value in intake.items()
+                    if value]
+    if intake_lines:
+        parts.append("\nШаблон приёма открытого кейса:\n" +
+                     "\n".join(intake_lines))
+    history = context.get("history") or []
+    if history:
+        lines = ["\nИстория шагов этого кейса (продолжай, не начинай "
+                 "заново):"]
+        for step in history[-12:]:
+            role = step.get("role", "user")
+            result = step.get("result") or ""
+            text = (step.get("text") or "").strip().replace("\n", " ")
+            lines.append(f"- [{role}" +
+                         (f"/{result}" if result else "") +
+                         f"] {text[:600]}")
+        parts.append("\n".join(lines))
+    if context.get("current_step"):
+        parts.append(f"\nТекущий шаг кейса: {context['current_step']}")
+    parts.append("\nФрагменты методик avto-diagnost:")
     for frag in found["fragments"]:
         parts.append(
             f"\n--- Методика: {frag['method'].title} "
@@ -177,7 +454,54 @@ def build_prompt(question, found):
             {"role": "user", "content": "\n".join(parts)}]
 
 
-def clarification_answer(question):
+def clarification_answer(question, language=None):
+    language = language or detect_language(question)
+    if language == "en":
+        return ("I did not find a confident method for this description "
+                "and will not invent specifications. Please send:\n"
+                "1. Make, model, year, engine/drive type.\n"
+                "2. Exact complaint: what happens, when it started, "
+                "cold/hot, under load or at idle.\n"
+                "3. Fault codes from a scan tool, if read, and freeze "
+                "frame.\n"
+                "4. What you already checked, with numbers: 12 V "
+                "voltage, fuel pressure, spark, compression — whatever "
+                "fits the complaint.\n"
+                "5. What changed before the fault: repair, fuel, "
+                "aftermarket equipment, accident, water.\n"
+                "With that I will give step-by-step checks with "
+                "specifications.")
+    if language == "pl":
+        return ("Nie znalazłem pewnej metodyki dla tego opisu i nie będę "
+                "wymyślał norm. Przyślij:\n"
+                "1. Marka, model, rok, silnik/napęd.\n"
+                "2. Dokładna usterka: co się dzieje, kiedy się zaczęło, "
+                "na zimno/na ciepło, pod obciążeniem czy na postoju.\n"
+                "3. Kody błędów z testera, jeśli były odczytane, oraz "
+                "freeze frame.\n"
+                "4. Co już sprawdziłeś, liczbami: napięcie 12 V, "
+                "ciśnienie paliwa, iskra, kompresja — co pasuje do "
+                "usterki.\n"
+                "5. Co zmieniło się przed usterką: naprawa, paliwo, "
+                "dodatkowe wyposażenie, wypadek, woda.\n"
+                "Na tej podstawie dam sprawdzenie krok po kroku z "
+                "normami.")
+    if language == "es":
+        return ("No encontré una metodología segura para esta "
+                "descripción y no voy a inventar valores normales. "
+                "Envía:\n"
+                "1. Marca, modelo, año, motor/tipo de propulsión.\n"
+                "2. Avería exacta: qué ocurre, cuándo empezó, en frío/"
+                "en caliente, bajo carga o al ralentí.\n"
+                "3. Códigos de avería del equipo de diagnóstico, si se "
+                "leyeron, y freeze frame.\n"
+                "4. Qué ya comprobaste, con números: tensión de 12 V, "
+                "presión de combustible, chispa, compresión — lo que "
+                "corresponda a la avería.\n"
+                "5. Qué cambió antes de la avería: reparación, "
+                "combustible, equipamiento adicional, accidente, agua.\n"
+                "Con eso daré comprobaciones paso a paso con valores "
+                "normales.")
     return ("По этому описанию уверенной методики не нашёл, выдумывать "
             "нормы не буду. Пришли следующим сообщением:\n"
             "1. Марка, модель, год, двигатель/тип привода.\n"
@@ -279,42 +603,81 @@ class AnswerEngine:
         self.context_chars = context_chars
         self.min_score = min_score
 
-    def answer(self, question):
-        """Вернуть dict: text, status, methods, tokens, latency, model."""
+    def answer(self, question, context=None):
+        """Вернуть dict: text, status, methods, tokens, latency, model.
+
+        context: открытый кейс (language, intake, history,
+        current_step). Поиск по русским методикам расширяется
+        глоссарием, ответ модель даёт на языке вопроса.
+        """
         started = time.monotonic()
+        context = dict(context or {})
+        language = context.get("language") or detect_language(question)
+        context["language"] = language
         refused = forbidden_answer(question)
         if refused:
             return {"text": refused, "status": "refused_policy",
                     "methods": [], "prompt_tokens": None,
-                    "eval_tokens": None, "model": "",
+                    "eval_tokens": None, "model": "", "language": language,
+                    "uncertain": False,
                     "latency_ms": int((time.monotonic() - started) * 1000)}
-        found = find_fragments(self.methods, question,
+        # Для продолжения кейса поиск усиливаем жалобой из шаблона приёма.
+        intake = context.get("intake") or {}
+        search_text = expand_query(question)
+        if intake.get("symptom"):
+            search_text += " " + expand_query(str(intake["symptom"]))
+        found = find_fragments(self.methods, search_text,
                                max_methods=self.max_methods,
                                context_chars=self.context_chars)
         top_score = found["hits"][0]["score"] if found["hits"] else 0
         if not found["fragments"] or top_score < self.min_score:
-            return {"text": clarification_answer(question),
+            return {"text": clarification_answer(question, language),
                     "status": "need_info",
                     "methods": found["method_titles"],
                     "prompt_tokens": None, "eval_tokens": None,
-                    "model": "",
+                    "model": "", "language": language, "uncertain": True,
                     "latency_ms": int((time.monotonic() - started) * 1000)}
-        messages = build_prompt(question, found)
+        messages = build_prompt(question, found, context=context)
         result = self.ollama.chat(messages)  # OllamaError пробрасываем выше
         text = result["content"]
         if found["hv"] and "HV" not in text and "высоковольт" not in \
                 text.lower():
-            text += ("\n\nВНИМАНИЕ HV: нет мануала модели, обучения и "
-                     "СИЗ — нет высоковольтной работы, только 12 В и "
-                     "сканер.")
+            text += {
+                "en": "\n\nHV WARNING: without the model manual, "
+                      "training and PPE there is no HV work — only "
+                      "12 V and a scan tool.",
+                "pl": "\n\nUWAGA HV: bez instrukcji modelu, szkolenia "
+                      "i ŚOI nie ma pracy przy HV — tylko 12 V i "
+                      "tester diagnostyczny.",
+                "es": "\n\nADVERTENCIA HV: sin manual del modelo, "
+                      "formación y EPI no hay trabajo en alta tensión: "
+                      "solo 12 V y equipo de diagnóstico.",
+            }.get(language,
+                  "\n\nВНИМАНИЕ HV: нет мануала модели, обучения и "
+                  "СИЗ — нет высоковольтной работы, только 12 В и "
+                  "сканер.")
         if found["method_titles"]:
-            text += "\n\nМетодики avto-diagnost: " + "; ".join(
+            label = {"en": "avto-diagnost methods",
+                     "pl": "Metodyki avto-diagnost",
+                     "es": "Metodologías avto-diagnost"}.get(
+                         language, "Методики avto-diagnost")
+            text += f"\n\n{label}: " + "; ".join(
                 found["method_titles"]) + "."
-        text += ("\nНормы — ориентиры из методик; точная норма и "
-                 "процедура — мануал конкретной модели.")
+        text += {
+            "en": "\nSpecifications are method guidelines; the exact "
+                  "specification and procedure are in the model manual.",
+            "pl": "\nNormy są orientacyjne z metodyk; dokładna norma i "
+                  "procedura są w instrukcji konkretnego modelu.",
+            "es": "\nLos valores normales son orientativos según las "
+                  "metodologías; el valor exacto y el procedimiento "
+                  "están en el manual del modelo concreto.",
+        }.get(language,
+              "\nНормы — ориентиры из методик; точная норма и "
+              "процедура — мануал конкретной модели.")
         return {"text": text, "status": "ok",
                 "methods": found["method_titles"],
                 "prompt_tokens": result["prompt_tokens"],
                 "eval_tokens": result["eval_tokens"],
-                "model": result["model"],
+                "model": result["model"], "language": language,
+                "uncertain": top_score < self.min_score * 2,
                 "latency_ms": result["latency_ms"]}

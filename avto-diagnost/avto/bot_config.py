@@ -26,6 +26,14 @@ DEFAULTS = {
     "max_question_chars": 2000,
     "max_methods": 4,
     "context_chars": 12000,
+    # Очередь запросов: сколько подписчиков модель обслуживает
+    # параллельно. Ollama на одной машине может всё равно
+    # сериализовать генерацию, очередь честно показывает место.
+    "queue_workers": 2,
+    "max_parallel_requests": 2,
+    "queue_notice_threshold": 1,
+    "default_language": "auto",  # auto = язык вопроса, или ru/en/pl/es
+    "escalation_notify_admin": True,
     "plans": DEFAULT_PLANS,
 }
 
@@ -37,6 +45,7 @@ _ENV = {
     "timezone": "AVTO_BOT_TIMEZONE",
     "ollama_url": "OLLAMA_HOST",
     "ollama_model": "OLLAMA_MODEL",
+    "queue_workers": "AVTO_BOT_QUEUE_WORKERS",
 }
 
 
@@ -46,8 +55,10 @@ def load_config(path=None, env=None):
     config["plans"] = {k: dict(v) for k, v in DEFAULT_PLANS.items()}
     path = Path(path or env.get("AVTO_BOT_CONFIG")
                 or ROOT / "config_local.json")
+    explicit_keys = set()
     if path.exists():
         data = json.loads(path.read_text(encoding="utf-8"))
+        explicit_keys = set(data)
         for key, value in data.items():
             if key == "plans" and isinstance(value, dict):
                 for plan, limits in value.items():
@@ -59,8 +70,17 @@ def load_config(path=None, env=None):
             config[key] = env[env_name]
     config["admin_chat_id"] = int(config.get("admin_chat_id") or 0)
     for key in ("ollama_timeout", "ollama_num_ctx", "max_question_chars",
-                "max_methods", "context_chars"):
-        config[key] = int(config[key])
+                "max_methods", "context_chars", "queue_workers",
+                "max_parallel_requests", "queue_notice_threshold"):
+        config[key] = int(config.get(key) or DEFAULTS[key])
+    # max_parallel_requests — понятный алиас лимита параллельности:
+    # если задан только он, он и определяет число воркеров очереди.
+    if "max_parallel_requests" in explicit_keys and \
+            "queue_workers" not in explicit_keys and \
+            not env.get("AVTO_BOT_QUEUE_WORKERS"):
+        config["queue_workers"] = config["max_parallel_requests"]
+    config["queue_workers"] = max(1, int(config["queue_workers"]))
+    config["max_parallel_requests"] = config["queue_workers"]
     config["ollama_temperature"] = float(config["ollama_temperature"])
     if not str(config["ollama_url"]).startswith(("http://", "https://")):
         config["ollama_url"] = "http://" + str(config["ollama_url"])

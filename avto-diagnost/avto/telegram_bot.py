@@ -6,14 +6,19 @@
 от остальных молча не выполняются как админские, а получают отказ.
 Токен в логи не пишется.
 """
+import inspect
 import json
 import logging
+import queue
+import re
+import threading
 import time
 import urllib.error
 import urllib.request
+from collections import namedtuple
 from datetime import datetime, timezone
 
-from avto.bot_answer import OllamaError
+from avto.bot_answer import OllamaError, detect_language
 
 log = logging.getLogger("avto-diagnost-bot")
 
@@ -59,20 +64,31 @@ class TelegramClient:
 
     def get_updates(self, offset=None, timeout=25):
         payload = {"timeout": timeout,
-                   "allowed_updates": ["message"]}
+                   "allowed_updates": ["message", "callback_query"]}
         if offset is not None:
             payload["offset"] = offset
         return self._call("getUpdates", payload, timeout=timeout + 10) or []
 
-    def send_message(self, chat_id, text):
-        """Отправить текст кусками до лимита Telegram 4096 символов."""
+    def send_message(self, chat_id, text, reply_markup=None):
+        """Отправить текст кусками до лимита Telegram 4096 символов.
+
+        Inline-кнопки вешаются на последний кусок, чтобы подписчик
+        видел их под концом ответа, а не в середине.
+        """
         sent = []
-        for chunk in split_message(text):
-            sent.append(self._call(
-                "sendMessage",
-                {"chat_id": chat_id, "text": chunk,
-                 "disable_web_page_preview": True}))
+        chunks = split_message(text)
+        for index, chunk in enumerate(chunks):
+            payload = {"chat_id": chat_id, "text": chunk,
+                       "disable_web_page_preview": True}
+            if reply_markup and index == len(chunks) - 1:
+                payload["reply_markup"] = reply_markup
+            sent.append(self._call("sendMessage", payload))
         return sent
+
+    def answer_callback_query(self, callback_query_id, text=""):
+        return self._call(
+            "answerCallbackQuery",
+            {"callback_query_id": callback_query_id, "text": text or ""})
 
 
 def split_message(text, limit=4000):
@@ -110,19 +126,323 @@ def _fmt_limit(used, limit):
     return f"{used}/без лимита" if not limit else f"{used}/{limit}"
 
 
+Reply = namedtuple("Reply", ["text", "reply_markup"],
+                   defaults=[None])
+
+# Шаблон приёма кейса. Порядок вопросов, если подписчик начал /new и
+# не дал всё одной строкой.
+INTAKE_SEQUENCE = ["make_model", "year", "engine", "symptom",
+                   "codes", "checked"]
+
+INTAKE_QUESTIONS = {
+    "ru": {
+        "make_model": "Новый кейс. Марка и модель машины?",
+        "year": "Год выпуска?",
+        "engine": "Двигатель или тип EV: бензин/дизель/гибрид/электро, "
+                  "объём или батарея, если знаешь?",
+        "symptom": "Жалоба точно: что происходит, когда началось, на "
+                   "холодную/горячую, под нагрузкой или на месте?",
+        "codes": "Коды ошибок сканером? Если не читал или кодов нет, "
+                 "так и напиши: нет.",
+        "checked": "Что уже проверяли и цифры измерений? Если ничего, "
+                   "напиши: ничего.",
+    },
+    "en": {
+        "make_model": "New case. Car make and model?",
+        "year": "Year?",
+        "engine": "Engine or EV type: petrol/diesel/hybrid/electric, "
+                  "displacement or battery if known?",
+        "symptom": "Exact complaint: what happens, when it started, "
+                   "cold/hot, under load or at idle?",
+        "codes": "Fault codes from a scan tool? If not read or none, "
+                 "write: none.",
+        "checked": "What was already checked, with measurement numbers? "
+                   "If nothing, write: nothing.",
+    },
+    "pl": {
+        "make_model": "Nowa sprawa. Marka i model auta?",
+        "year": "Rok produkcji?",
+        "engine": "Silnik albo typ EV: benzyna/diesel/hybryda/elektryk, "
+                  "pojemność albo bateria, jeśli wiesz?",
+        "symptom": "Dokładna usterka: co się dzieje, kiedy się zaczęło, "
+                  "na zimno/na ciepło, pod obciążeniem czy na postoju?",
+        "codes": "Kody błędów z testera? Jeśli nie odczytane albo brak, "
+                 "napisz: brak.",
+        "checked": "Co już sprawdzono i jakie liczby pomiarów? Jeśli "
+                   "nic, napisz: nic.",
+    },
+    "es": {
+        "make_model": "Caso nuevo. ¿Marca y modelo del coche?",
+        "year": "¿Año de fabricación?",
+        "engine": "Motor o tipo de EV: gasolina/diésel/híbrido/"
+                  "eléctrico, cilindrada o batería si lo sabes?",
+        "symptom": "Avería exacta: qué ocurre, cuándo empezó, en frío/"
+                   "en caliente, bajo carga o al ralentí?",
+        "codes": "¿Códigos de avería del equipo de diagnóstico? Si no "
+                 "se leyeron o no hay, escribe: ninguno.",
+        "checked": "¿Qué ya se comprobó y con qué números? Si nada, "
+                   "escribe: nada.",
+    },
+}
+
+BUTTON_LABELS = {
+    "ru": {"normal": "✅ Норма", "not_normal": "❌ Не норма",
+           "cannot": "🤷 Не могу измерить", "human": "🧑 Нужен человек"},
+    "en": {"normal": "✅ Normal", "not_normal": "❌ Not normal",
+           "cannot": "🤷 Cannot measure", "human": "🧑 Need a human"},
+    "pl": {"normal": "✅ Norma", "not_normal": "❌ Nie norma",
+           "cannot": "🤷 Nie mogę zmierzyć",
+           "human": "🧑 Potrzebny człowiek"},
+    "es": {"normal": "✅ Normal", "not_normal": "❌ No es normal",
+           "cannot": "🤷 No puedo medirlo",
+           "human": "🧑 Necesito una persona"},
+}
+
+_MAKES = [
+    "BYD", "Geely", "Belgee", "Zeekr", "Voyah", "Li Auto", "Lixiang",
+    "Aito", "Changan", "Deepal", "Avatr", "Chery", "Omoda", "Jaecoo",
+    "Haval", "Great Wall", "Ora", "MG", "Dongfeng", "Hongqi", "GAC",
+    "Aion", "NIO", "XPeng", "Leapmotor", "Neta", "Wuling", "Opel",
+    "Volkswagen", "VW", "Skoda", "Toyota", "Lexus", "Hyundai", "Kia",
+    "Renault", "Dacia", "Peugeot", "Citroen", "Ford", "Nissan",
+    "Mazda", "Honda", "BMW", "Mercedes", "Audi", "Volvo", "Lada",
+    "ВАЗ", "УАЗ", "ГАЗ", "МАЗ", "МТЗ",
+]
+
+_ENGINE_WORDS = [
+    ("электро EV", r"\b(ev|электро|электрич|elektryk|electric|eléctrico|electrico)\b"),
+    ("гибрид", r"\b(гибрид|hybrid|hybryda|híbrido|hibrido|hev|phev|erev)\b"),
+    ("дизель", r"\b(дизель|diesel|diésel|tdi|hdi|dci)\b"),
+    ("бензин", r"\b(бензин|petrol|gasoline|benzyna|gasolina|tsi|mpi)\b"),
+]
+
+
+def parse_intake(text):
+    """Разобрать шаблон приёма из одной строки, насколько возможно."""
+    text = (text or "").strip()
+    intake = {}
+    if not text:
+        return intake
+    labeled = {
+        "make": r"(?:марка|make|marka|marca)\s*[:=]\s*([^,;\n]+)",
+        "model": r"(?:модель|model|modelo)\s*[:=]\s*([^,;\n]+)",
+        "year": r"(?:год|year|rok|año)\s*[:=]\s*((?:19|20)\d{2})",
+        "engine": r"(?:двигатель|engine|silnik|motor|тип ev)\s*[:=]\s*([^,;\n]+)",
+        "symptom": r"(?:жалоба|симптом|symptom|complaint|usterka|avería|averia|síntoma|sintoma)\s*[:=]\s*([^;\n]+)",
+        "codes": r"(?:коды|ошибки|codes|fault codes|kody|códigos|codigos)\s*[:=]\s*([^,;\n]+)",
+        "checked": r"(?:проверяли|checked|sprawdzono|comprobado|revisado)\s*[:=]\s*([^;\n]+)",
+    }
+    for field, pattern in labeled.items():
+        match = re.search(pattern, text, re.I)
+        if match:
+            intake[field] = match.group(1).strip()
+    if "year" not in intake:
+        match = re.search(r"\b((?:19|20)\d{2})\b", text)
+        if match:
+            intake["year"] = match.group(1)
+    codes = re.findall(r"\b[PCBU][0-9][0-9A-F]{3}\b", text.upper())
+    if codes and "codes" not in intake:
+        intake["codes"] = ", ".join(sorted(set(codes)))
+    elif re.search(r"кодов нет|ошибок нет|no codes|no fault|brak kodów|"
+                   r"bez błędów|sin códigos|sin codigos|ningún código|"
+                   r"ningun codigo", text, re.I):
+        intake.setdefault("codes", "нет")
+    if "engine" not in intake:
+        for label, pattern in _ENGINE_WORDS:
+            if re.search(pattern, text, re.I):
+                intake["engine"] = label
+                break
+    if "make" not in intake:
+        for make in _MAKES:
+            match = re.search(r"\b" + re.escape(make) + r"\b", text, re.I)
+            if match:
+                intake["make"] = make
+                rest = text[match.end():].strip(" ,;")
+                model = re.split(r"[,;\n]|\b(?:19|20)\d{2}\b", rest)[0]
+                model = re.sub(
+                    r"\b(бензин|дизель|гибрид|электро|petrol|diesel|"
+                    r"hybrid|electric|benzyna|hybryda|elektryk|gasolina|"
+                    r"diésel|híbrido|eléctrico)\b.*$",
+                    "", model, flags=re.I).strip(" ,;")
+                if model and len(model) <= 40:
+                    intake["model"] = model
+                break
+    if "symptom" not in intake and len(text) >= 12 and (
+            len(text) > 40 or re.search(
+                r"троит|не\s|стучит|глохнет|пропуск|ошиб|заряд|"
+                r"misfire|does not|not charging|no ready|nie\s|brak|"
+                r"usterka|no arranca|no carga|sin ready|avería|fallo",
+                text, re.I)):
+        intake["symptom"] = text[:500]
+    if re.search(r"свечи новые|новые свечи|new spark plugs|nowe świece|"
+                 r"bujías nuevas|bujias nuevas", text, re.I):
+        intake.setdefault("checked", "свечи новые")
+    return intake
+
+
+def intake_missing(intake):
+    """Следующее недостающее поле шаблона приёма или ''."""
+    intake = intake or {}
+    if not intake.get("make"):
+        return "make_model"
+    for field in ("year", "engine", "symptom", "codes", "checked"):
+        if not intake.get(field):
+            return field
+    return ""
+
+
+def step_buttons(case_id, request_id, language):
+    labels = BUTTON_LABELS.get(language, BUTTON_LABELS["ru"])
+    return {"inline_keyboard": [
+        [{"text": labels["normal"],
+          "callback_data": f"step:normal:{case_id}"},
+         {"text": labels["not_normal"],
+          "callback_data": f"step:not_normal:{case_id}"}],
+        [{"text": labels["cannot"],
+          "callback_data": f"step:cannot:{case_id}"},
+         {"text": labels["human"],
+          "callback_data": f"human:{case_id}"}],
+        [{"text": f"{score}★",
+          "callback_data": f"rate:{score}:{case_id}:{request_id or 0}"}
+         for score in range(1, 6)],
+    ]}
+
+
 class BotApp:
     """Обработка одного update. sender(chat_id, text) — отправка ответа."""
 
-    def __init__(self, config, store, engine, sender):
+    def __init__(self, config, store, engine, sender,
+                 queue_workers=None, callback_answer=None):
         self.config = config
         self.store = store
         self.engine = engine
         self.sender = sender
+        self.callback_answer = callback_answer
         self.admin_id = int(config.get("admin_chat_id") or 0)
         self.max_question = int(config.get("max_question_chars") or 2000)
+        # Очередь: 0 = синхронно (тесты, CLI), >0 = воркеры в потоках.
+        # run_polling передаёт queue_workers из конфига.
+        if queue_workers is None:
+            queue_workers = int(config.get("queue_workers") or 0) \
+                if config.get("queue_enabled") else 0
+        self.queue_workers = max(0, int(queue_workers or 0))
+        self._queue = queue.Queue()
+        self._queue_lock = threading.Lock()
+        self._active_jobs = 0
+        self._workers = []
+        for index in range(self.queue_workers):
+            worker = threading.Thread(
+                target=self._worker_loop, daemon=True,
+                name=f"avto-bot-worker-{index + 1}")
+            worker.start()
+            self._workers.append(worker)
+
+    # -- очередь --------------------------------------------------------------
+    def queue_status(self):
+        with self._queue_lock:
+            return {"workers": self.queue_workers,
+                    "active": self._active_jobs,
+                    "pending": self._queue.qsize()}
+
+    def wait_idle(self, timeout=None):
+        """Дождаться пустой очереди. Для тестов и аккуратной остановки."""
+        deadline = None if timeout is None else time.monotonic() + timeout
+        while True:
+            status = self.queue_status()
+            if status["pending"] == 0 and status["active"] == 0:
+                return True
+            if deadline is not None and time.monotonic() > deadline:
+                return False
+            time.sleep(0.01)
+
+    def shutdown_queue(self, timeout=5):
+        self.wait_idle(timeout=timeout)
+        for _ in self._workers:
+            self._queue.put(None)
+
+    def _worker_loop(self):
+        while True:
+            update = self._queue.get()
+            try:
+                if update is None:
+                    return
+                with self._queue_lock:
+                    self._active_jobs += 1
+                try:
+                    self._handle_update_now(update)
+                finally:
+                    with self._queue_lock:
+                        self._active_jobs -= 1
+            finally:
+                self._queue.task_done()
+
+    @staticmethod
+    def _is_queueable(update):
+        callback = (update or {}).get("callback_query") or {}
+        if callback:
+            return str(callback.get("data") or "").startswith("step:")
+        message = (update or {}).get("message") or {}
+        text = (message.get("text") or "").strip()
+        if not text:
+            return False
+        command = text.split()[0].split("@")[0].lower()
+        # Команды учёта и помощи не ждут модель; вопрос и /ask ждут.
+        return command == "/ask" or not command.startswith("/")
+
+    def _send(self, chat_id, reply):
+        if isinstance(reply, str):
+            reply = Reply(reply)
+        if not reply or not reply.text:
+            return
+        if reply.reply_markup:
+            try:
+                params = inspect.signature(self.sender).parameters
+                accepts_markup = len(params) >= 3 or any(
+                    p.kind == inspect.Parameter.VAR_POSITIONAL
+                    for p in params.values())
+            except (TypeError, ValueError):
+                accepts_markup = True
+            if accepts_markup:
+                self.sender(chat_id, reply.text, reply.reply_markup)
+                return
+        self.sender(chat_id, reply.text)
 
     # -- вход ---------------------------------------------------------------
     def handle_update(self, update):
+        if self.queue_workers and self._is_queueable(update):
+            status = self.queue_status()
+            ahead = status["active"] + status["pending"]
+            position = max(1, ahead - self.queue_workers + 1)
+            self._queue.put(update)
+            threshold = int(self.config.get("queue_notice_threshold")
+                            or 1)
+            if ahead >= threshold:
+                message = (update or {}).get("message") or {}
+                callback = (update or {}).get("callback_query") or {}
+                chat_id = ((message.get("chat") or {}).get("id")
+                           or ((callback.get("message") or {})
+                               .get("chat") or {}).get("id"))
+                text = message.get("text") or ""
+                language = detect_language(text)
+                notice = {
+                    "en": f"Request accepted. Queue position: {position}.",
+                    "pl": f"Zapytanie przyjęte. Miejsce w kolejce: "
+                          f"{position}.",
+                    "es": f"Solicitud aceptada. Posición en la cola: "
+                          f"{position}.",
+                }.get(language,
+                      f"Запрос принят. Место в очереди: {position}.")
+                if chat_id is not None:
+                    self._send(chat_id, Reply(notice))
+            return position
+        self._handle_update_now(update)
+        return None
+
+    def _handle_update_now(self, update):
+        callback = (update or {}).get("callback_query") or {}
+        if callback:
+            self._handle_callback(callback)
+            return
         message = (update or {}).get("message") or {}
         chat = message.get("chat") or {}
         user = message.get("from") or {}
@@ -136,36 +456,81 @@ class BotApp:
         username = user.get("username") or ""
         self.store.touch_subscriber(user_id, name=name, username=username)
         try:
-            reply = self.dispatch(user_id, name, username, text)
+            reply = self.dispatch_reply(user_id, name, username, text)
         except Exception:  # бот не должен падать от одного сообщения
             log.exception("Ошибка обработки сообщения user=%s", user_id)
-            reply = ("Внутренняя ошибка бота. Попробуй ещё раз позже; "
-                     "если повторится, сообщи администратору.")
-        if reply:
-            self.sender(chat_id, reply)
+            reply = Reply("Внутренняя ошибка бота. Попробуй ещё раз "
+                          "позже; если повторится, сообщи администратору.")
+        self._send(chat_id, reply)
+
+    def _handle_callback(self, callback):
+        user = callback.get("from") or {}
+        message = callback.get("message") or {}
+        chat_id = (message.get("chat") or {}).get("id") or user.get("id")
+        user_id = user.get("id")
+        data = str(callback.get("data") or "")
+        if chat_id is None or user_id is None or not data:
+            return
+        name = " ".join(x for x in (user.get("first_name"),
+                                    user.get("last_name")) if x)
+        self.store.touch_subscriber(
+            user_id, name=name, username=user.get("username") or "")
+        try:
+            reply = self.dispatch_callback(user_id, data)
+        except Exception:
+            log.exception("Ошибка callback user=%s", user_id)
+            reply = Reply("Внутренняя ошибка бота. Попробуй ещё раз "
+                          "позже.")
+        if self.callback_answer and callback.get("id"):
+            try:
+                self.callback_answer(callback["id"], "")
+            except Exception:
+                log.exception("answerCallbackQuery не прошёл")
+        self._send(chat_id, reply)
 
     def dispatch(self, user_id, name, username, text):
+        """Текстовый ответ для CLI и старых вызовов."""
+        return self.dispatch_reply(user_id, name, username, text).text
+
+    def dispatch_reply(self, user_id, name, username, text):
         command, _, arg = text.partition(" ")
         command = command.split("@")[0].lower()
         arg = arg.strip()
         is_admin = bool(self.admin_id) and user_id == self.admin_id
 
         if command in ("/start", "/help", "помощь"):
-            return self._help(user_id, is_admin)
+            return Reply(self._help(user_id, is_admin))
         if command in ("/my", "/mystats", "/остаток"):
-            return self._my(user_id)
+            return Reply(self._my(user_id))
         if command in ("/grant", "/revoke", "/extend", "/list",
-                       "/users", "/stats", "/user", "/recent"):
+                       "/users", "/stats", "/user", "/recent",
+                       "/appeals", "/escalations", "/appeal",
+                       "/closeappeal"):
             if command == "/stats" and not is_admin:
-                return self._my(user_id)
+                return Reply(self._my(user_id))
             if not is_admin:
-                return "Эта команда только для администратора."
-            return self._admin(command, arg)
+                return Reply("Эта команда только для администратора.")
+            return Reply(self._admin(command, arg))
+        if command in ("/new", "/newcase"):
+            return self._new_case(user_id, arg)
+        if command in ("/case", "/intake"):
+            if arg:
+                return self._new_case(user_id, arg)
+            return Reply(self._case_text(user_id))
+        if command in ("/close", "/closecase"):
+            return Reply(self._close_case(user_id))
+        if command in ("/history", "/steps"):
+            return Reply(self._history_text(user_id))
+        if command in ("/human", "/escalate"):
+            return Reply(self._escalate(user_id, arg or "нужен человек"))
+        if command == "/rate":
+            return Reply(self._rate(user_id, arg))
         if command == "/ask":
             question = arg
         elif command.startswith("/"):
-            return ("Не знаю такую команду. /help — помощь, вопрос по "
-                    "неисправности пиши обычным текстом.")
+            return Reply("Не знаю такую команду. /help — помощь, вопрос "
+                         "по неисправности пиши обычным текстом, /new — "
+                         "новый кейс.")
         else:
             question = text
         return self._ask(user_id, question)
@@ -184,8 +549,19 @@ class BotApp:
             lines.append(
                 "Напиши жалобу обычным текстом: машина, год, двигатель, "
                 "что происходит, коды ошибок и что уже проверял цифрами. "
-                "Ответ будет по шагам: что проверить, норма, что "
-                "исключает, следующий шаг.")
+                "Ответ будет по шагам на языке твоего вопроса: что "
+                "проверить, норма, что исключает, следующий шаг.")
+            lines.append(
+                "/new — новый кейс, бот спросит шаблон приёма по одному; "
+                "можно одной строкой: /new Opel Astra G, 2003, бензин, "
+                "троит на холодную, кодов нет, свечи новые.")
+            lines.append(
+                "Дальше присылай результат измерения обычным текстом "
+                "или кнопками «норма / не норма / не могу измерить» — "
+                "бот продолжит тот же кейс.")
+            lines.append("/case — текущий кейс, /history — шаги, "
+                         "/close — закрыть кейс, /human — нужен человек, "
+                         "/rate 1-5 — оценить ответ.")
             lines.append("/my — твой остаток и статистика.")
         else:
             lines.append(self._denied_text(user_id, state, sub))
@@ -201,6 +577,9 @@ class BotApp:
                 "/user <id> — карточка подписчика",
                 "/recent [N] — последние вопросы (приватность: вопросы "
                 "видны администратору)",
+                "/appeals — открытые обращения к человеку; "
+                "/appeal <id> — контекст; /closeappeal <id> [заметка] — "
+                "закрыть обращение",
                 "Тарифы: " + ", ".join(sorted(self.store.plans)),
             ]
         lines.append(CREDIT)
@@ -238,49 +617,388 @@ class BotApp:
         ]
         if stats["last_ts"]:
             lines.append(f"Последний запрос: {_fmt_dt(stats['last_ts'])}")
+        cases = self.store.case_stats(user_id)
+        ratings = self.store.rating_stats(user_id)
+        escalations = self.store.escalation_stats(user_id)
+        lines.append(f"Кейсов: {cases['total']}, открытых: "
+                     f"{cases['open']}, закрытых: {cases['closed']}")
+        if ratings["total"]:
+            lines.append(f"Твои оценки: {ratings['total']}, средняя "
+                         f"{ratings['avg']}")
+        if escalations["total"]:
+            lines.append(f"Обращений к человеку: "
+                         f"{escalations['total']}, открытых: "
+                         f"{escalations['open']}")
         return "\n".join(lines)
 
-    # -- вопрос подписчика ----------------------------------------------------
-    def _ask(self, user_id, question):
-        question = (question or "").strip()
+    # -- кейсы, шаблон приёма, вопрос подписчика ------------------------------
+    def _language(self, text, case=None):
+        configured = str(self.config.get("default_language") or "auto")
+        if configured in ("ru", "en", "pl", "es"):
+            return configured
+        if case and case.get("language") and len((text or "").split()) < 4:
+            return case["language"]
+        return detect_language(text)
+
+    def _require_active(self, user_id):
         state, sub = self.store.access_state(user_id)
         if state != "active":
-            # Материалы неавторизованным не раскрываем и в журнал
-            # вопросов их текст не кладём, только факт отказа.
-            self.store.log_request(user_id, "", [], "denied",
-                                   error=state)
-            return self._denied_text(user_id, state, sub)
-        if len(question) < 5:
-            return ("Опиши неисправность подробнее: машина, год, "
-                    "двигатель, жалоба, коды ошибок, что уже проверял.")
+            self.store.log_request(user_id, "", [], "denied", error=state)
+            return None, Reply(self._denied_text(user_id, state, sub))
+        return sub, None
+
+    def _new_case(self, user_id, arg):
+        sub, denied = self._require_active(user_id)
+        if denied:
+            return denied
+        old = self.store.get_open_case(user_id)
+        if old:
+            self.store.close_case(old["id"])
+        language = self._language(arg or "новый кейс")
+        intake = parse_intake(arg) if arg else {}
+        pending = intake_missing(intake) if arg else "make_model"
+        # Одна строка с жалобой, но без года/кодов: не мучаем вопросами,
+        # если уже есть машина, двигатель и жалоба — диагноз важнее.
+        ready_one_line = bool(arg and intake.get("make")
+                              and intake.get("symptom")
+                              and intake.get("engine"))
+        case = self.store.create_case(
+            user_id, language=language, intake=intake,
+            pending_field="" if ready_one_line else pending)
+        self.store.add_case_step(case["id"], "system",
+                                 "Кейс создан" + (f": {arg}" if arg else ""))
+        if arg and ready_one_line:
+            return self._diagnose(user_id, sub, case, arg)
+        question = INTAKE_QUESTIONS[language][pending]
+        if arg:
+            question = (f"Кейс #{case['id']} создан, часть шаблона "
+                        f"принята.\n" + question)
+        return Reply(question)
+
+    def _case_text(self, user_id):
+        sub, denied = self._require_active(user_id)
+        if denied:
+            return denied.text
+        case = self.store.get_open_case(user_id)
+        if not case:
+            return "Открытого кейса нет. /new — начать новый кейс."
+        intake = case["intake"]
+        lines = [f"Кейс #{case['id']}, шаг {case['current_step']}, "
+                 f"язык {case['language']}, создан "
+                 f"{_fmt_dt(case['created_at'])}"]
+        labels = {"make": "Марка", "model": "Модель", "year": "Год",
+                  "engine": "Двигатель/EV", "symptom": "Жалоба",
+                  "codes": "Коды", "checked": "Уже проверяли"}
+        for field, label in labels.items():
+            if intake.get(field):
+                lines.append(f"{label}: {intake[field]}")
+        if case["pending_field"]:
+            lines.append("Жду ответ на шаблон приёма: " +
+                         INTAKE_QUESTIONS[case["language"]]
+                         [case["pending_field"]])
+        lines.append("/history — шаги, /close — закрыть, /new — новый.")
+        return "\n".join(lines)
+
+    def _close_case(self, user_id):
+        sub, denied = self._require_active(user_id)
+        if denied:
+            return denied.text
+        case = self.store.get_open_case(user_id)
+        if not case:
+            return "Открытого кейса нет."
+        self.store.add_case_step(case["id"], "system", "Кейс закрыт")
+        self.store.close_case(case["id"])
+        return f"Кейс #{case['id']} закрыт. /new — начать новый."
+
+    def _history_text(self, user_id):
+        sub, denied = self._require_active(user_id)
+        if denied:
+            return denied.text
+        case = self.store.get_open_case(user_id)
+        if not case:
+            return "Открытого кейса нет. /new — начать новый кейс."
+        steps = self.store.case_history(case["id"], limit=30)
+        if not steps:
+            return f"Кейс #{case['id']}: шагов пока нет."
+        lines = [f"История кейса #{case['id']}:"]
+        for step in steps:
+            text = (step["text"] or "").replace("\n", " ")[:220]
+            result = f"/{step['result']}" if step["result"] else ""
+            lines.append(f"{step['id']}. [{step['role']}{result}] {text}")
+        return "\n".join(lines)
+
+    def _fill_intake(self, user_id, sub, case, text):
+        """Ответ на очередной вопрос шаблона приёма."""
+        field = case["pending_field"]
+        language = case["language"]
+        intake = dict(case["intake"])
+        value = text.strip()
+        if field == "make_model":
+            parsed = parse_intake(value)
+            intake["make"] = parsed.get("make") or value.split()[0]
+            intake["model"] = parsed.get("model") or \
+                " ".join(value.split()[1:])
+        elif field == "year":
+            match = re.search(r"\b((?:19|20)\d{2})\b", value)
+            intake["year"] = match.group(1) if match else value
+        else:
+            intake[field] = value
+        # Из ответа заодно вытащить год/коды/двигатель, если дали больше.
+        # Симптом и «проверяли» из чужих полей не подмешивать.
+        for key, parsed_value in parse_intake(value).items():
+            if key in ("make", "model", "year", "engine", "codes"):
+                intake.setdefault(key, parsed_value)
+        pending = intake_missing(intake)
+        case = self.store.update_case(
+            case["id"], intake=intake, pending_field=pending,
+            language=language)
+        self.store.add_case_step(case["id"], "user", text,
+                                 result=f"intake:{field}")
+        if pending:
+            return Reply(INTAKE_QUESTIONS[language][pending])
+        question = intake.get("symptom") or text
+        return self._diagnose(user_id, sub, case, question,
+                              already_logged=True)
+
+    def _ask(self, user_id, question):
+        question = (question or "").strip()
+        sub, denied = self._require_active(user_id)
+        if denied:
+            return denied
         if len(question) > self.max_question:
-            return (f"Вопрос длиннее {self.max_question} символов. "
-                    "Сократи до жалобы, кодов ошибок и цифр измерений.")
+            return Reply(f"Вопрос длиннее {self.max_question} символов. "
+                         "Сократи до жалобы, кодов ошибок и цифр "
+                         "измерений.")
+        case = self.store.get_open_case(user_id)
+        if case and case["pending_field"]:
+            # Ответы шаблона могут быть короткими: «2003», «нет».
+            return self._fill_intake(user_id, sub, case, question)
+        if len(question) < 5:
+            return Reply("Опиши неисправность подробнее: машина, год, "
+                         "двигатель, жалоба, коды ошибок, что уже "
+                         "проверял. Или /new — шаблон приёма по одному.")
+        language = self._language(question, case)
+        if not case:
+            case = self.store.create_case(
+                user_id, language=language,
+                intake=parse_intake(question))
+            self.store.add_case_step(case["id"], "system", "Кейс создан")
+        else:
+            merged = parse_intake(question)
+            # Жалобу существующего кейса не затираем результатом измерения.
+            merged.pop("symptom", None)
+            case = self.store.update_case(
+                case["id"], intake=merged, language=language)
+        return self._diagnose(user_id, sub, case, question)
+
+    def _diagnose(self, user_id, sub, case, question,
+                  already_logged=False, result_label=""):
+        language = case.get("language") or self._language(question, case)
         limit_reason = self.store.check_limit(sub)
         if limit_reason:
             self.store.log_request(user_id, question, [], "rate_limited",
-                                   error=limit_reason)
-            return limit_reason
+                                   error=limit_reason, case_id=case["id"])
+            return Reply(limit_reason)
+        if not already_logged:
+            self.store.add_case_step(case["id"], "user", question,
+                                     result=result_label)
+        history = self.store.case_history(case["id"], limit=30)
+        context = {"language": language, "intake": case["intake"],
+                   "history": history,
+                   "current_step": case["current_step"] + 1}
         started = time.monotonic()
         try:
-            result = self.engine.answer(question)
+            result = self.engine.answer(question, context=context)
         except OllamaError as exc:
             latency = int((time.monotonic() - started) * 1000)
-            self.store.log_request(
+            request_id = self.store.log_request(
                 user_id, question, [], "model_error", error=str(exc),
-                latency_ms=latency,
+                latency_ms=latency, case_id=case["id"],
                 model=getattr(self.engine.ollama, "model", ""))
+            self.store.add_case_step(
+                case["id"], "bot", "Локальная модель недоступна",
+                result="model_error", request_id=request_id)
             log.warning("Ollama недоступна для user=%s: %s", user_id, exc)
-            return ("Локальная модель сейчас недоступна, ответ дать не "
-                    "могу. Попробуй позже; запрос записан в журнал, "
-                    "лимит за него потрачен как за попытку ответа.")
-        self.store.log_request(
+            appeal = self._create_escalation(
+                user_id, case, "model_error",
+                f"Вопрос: {question}\nОшибка модели: {exc}")
+            return Reply(
+                "Локальная модель сейчас недоступна, ответ дать не "
+                "могу. Попробуй позже; запрос записан в журнал, "
+                "лимит за него потрачен как за попытку ответа."
+                + (f"\nСоздано обращение к человеку #{appeal['id']}."
+                   if appeal else ""))
+        request_id = self.store.log_request(
             user_id, question, result["methods"], result["status"],
-            latency_ms=result["latency_ms"],
+            latency_ms=result["latency_ms"], case_id=case["id"],
             answer_chars=len(result["text"]),
             prompt_tokens=result["prompt_tokens"],
             eval_tokens=result["eval_tokens"], model=result["model"])
-        return result["text"]
+        self.store.add_case_step(case["id"], "bot", result["text"],
+                                 result=result["status"],
+                                 request_id=request_id)
+        case = self.store.update_case(
+            case["id"], current_step=case["current_step"] + 1,
+            language=result.get("language") or language)
+        text = result["text"]
+        if result.get("uncertain") or result["status"] == "need_info":
+            appeal = self._create_escalation(
+                user_id, case, "bot_uncertain",
+                self._case_context_text(case, question))
+            if appeal:
+                text += (f"\n\nБот не уверен в ответе, создано обращение "
+                         f"к человеку #{appeal['id']}. Кнопка «нужен "
+                         f"человек» тоже работает.")
+        markup = step_buttons(case["id"], request_id,
+                              result.get("language") or language) \
+            if result["status"] in ("ok", "need_info") else None
+        return Reply(text, markup)
+
+    def _case_context_text(self, case, last_text=""):
+        intake = case.get("intake") or {}
+        lines = [f"Кейс #{case['id']}, подписчик {case['chat_id']}, "
+                 f"шаг {case['current_step']}"]
+        for key, value in intake.items():
+            if value:
+                lines.append(f"{key}: {value}")
+        history = self.store.case_history(case["id"], limit=12)
+        for step in history:
+            lines.append(f"[{step['role']}"
+                         + (f"/{step['result']}" if step["result"]
+                            else "") + "] " +
+                         (step["text"] or "").replace("\n", " ")[:400])
+        if last_text:
+            lines.append("Последнее сообщение: " + last_text[:1000])
+        return "\n".join(lines)
+
+    def _create_escalation(self, user_id, case, reason, context):
+        # Не плодить дубли открытых обращений по одному кейсу и причине.
+        for appeal in self.store.list_escalations(status="open",
+                                                  limit=50):
+            if appeal["chat_id"] == user_id and \
+                    appeal["case_id"] == (case["id"] if case else None) \
+                    and appeal["reason"] == reason:
+                return appeal
+        appeal = self.store.create_escalation(
+            user_id, reason, case_id=case["id"] if case else None,
+            context=context)
+        if case:
+            self.store.add_case_step(case["id"], "system",
+                                     f"Эскалация #{appeal['id']}: {reason}",
+                                     result="escalation")
+        if self.config.get("escalation_notify_admin", True) and \
+                self.admin_id and self.admin_id != user_id:
+            try:
+                self._send(self.admin_id, Reply(
+                    f"Обращение к человеку #{appeal['id']}\n"
+                    f"Подписчик: {user_id}\nПричина: {reason}\n"
+                    f"{context[:2500]}\n"
+                    f"/appeal {appeal['id']} — контекст, "
+                    f"/closeappeal {appeal['id']} — закрыть."))
+            except Exception:
+                log.exception("Не удалось уведомить админа об эскалации")
+        return appeal
+
+    def _escalate(self, user_id, reason):
+        sub, denied = self._require_active(user_id)
+        if denied:
+            return denied.text
+        case = self.store.get_open_case(user_id)
+        context = self._case_context_text(case, reason) if case else reason
+        appeal = self._create_escalation(user_id, case, "human_request",
+                                         context)
+        return (f"Обращение к человеку #{appeal['id']} создано. "
+                "Администратор увидит контекст кейса; бот пока может "
+                "продолжать шаги, если пришлёшь измерения.")
+
+    def _rate(self, user_id, arg):
+        sub, denied = self._require_active(user_id)
+        if denied:
+            return denied.text
+        try:
+            score = int(arg.split()[0])
+        except (ValueError, IndexError):
+            return "Формат: /rate 1-5"
+        case = self.store.get_open_case(user_id)
+        try:
+            self.store.add_rating(user_id, score,
+                                  case_id=case["id"] if case else None)
+        except ValueError as exc:
+            return str(exc)
+        return f"Спасибо, оценка {score}/5 записана."
+
+    def dispatch_callback(self, user_id, data):
+        parts = str(data or "").split(":")
+        sub, denied = self._require_active(user_id)
+        if denied:
+            return denied
+        if len(parts) >= 3 and parts[0] == "rate":
+            score, case_id = int(parts[1]), int(parts[2])
+            request_id = int(parts[3]) if len(parts) > 3 else None
+            case = self.store.get_case(case_id)
+            if not case or case["chat_id"] != user_id:
+                return Reply("Этот кейс не твой или уже удалён.")
+            self.store.add_rating(user_id, score, case_id=case_id,
+                                  request_id=request_id or None)
+            self.store.add_case_step(case_id, "user", f"Оценка {score}/5",
+                                     result="rating",
+                                     request_id=request_id or None)
+            return Reply(f"Спасибо, оценка {score}/5 записана.")
+        if len(parts) >= 2 and parts[0] == "human":
+            case = self.store.get_case(int(parts[1]))
+            if not case or case["chat_id"] != user_id:
+                return Reply("Этот кейс не твой или уже удалён.")
+            appeal = self._create_escalation(
+                user_id, case, "human_request",
+                self._case_context_text(case, "кнопка «нужен человек»"))
+            return Reply(f"Обращение к человеку #{appeal['id']} создано. "
+                         "Администратор увидит контекст кейса.")
+        if len(parts) >= 3 and parts[0] == "step":
+            result_label, case_id = parts[1], int(parts[2])
+            case = self.store.get_case(case_id)
+            if not case or case["chat_id"] != user_id:
+                return Reply("Этот кейс не твой или уже удалён.")
+            if case["status"] != "open":
+                return Reply("Кейс закрыт. /new — начать новый.")
+            language = case["language"]
+            phrases = {
+                "ru": {"normal": "Результат текущего шага: норма. "
+                                  "Дай следующий шаг по этому кейсу.",
+                       "not_normal": "Результат текущего шага: не норма. "
+                                     "Дай следующий шаг по этому кейсу.",
+                       "cannot": "Текущий шаг измерить не могу. Дай "
+                                 "альтернативную проверку или следующий "
+                                 "шаг без этого измерения."},
+                "en": {"normal": "Current step result: normal. Give the "
+                                 "next step for this case.",
+                       "not_normal": "Current step result: not normal. "
+                                     "Give the next step for this case.",
+                       "cannot": "I cannot measure the current step. "
+                                 "Give an alternative check or the next "
+                                 "step without this measurement."},
+                "pl": {"normal": "Wynik bieżącego kroku: norma. Daj "
+                                 "następny krok w tej sprawie.",
+                       "not_normal": "Wynik bieżącego kroku: nie norma. "
+                                     "Daj następny krok w tej sprawie.",
+                       "cannot": "Nie mogę zmierzyć bieżącego kroku. Daj "
+                                 "alternatywne sprawdzenie albo następny "
+                                 "krok bez tego pomiaru."},
+                "es": {"normal": "Resultado del paso actual: normal. "
+                                 "Da el siguiente paso de este caso.",
+                       "not_normal": "Resultado del paso actual: no es "
+                                     "normal. Da el siguiente paso de "
+                                     "este caso.",
+                       "cannot": "No puedo medir el paso actual. Da una "
+                                 "comprobación alternativa o el "
+                                 "siguiente paso sin esta medición."},
+            }
+            question = phrases.get(language, phrases["ru"]).get(
+                result_label)
+            if not question:
+                return Reply("Не знаю такую кнопку.")
+            return self._diagnose(user_id, sub, case, question,
+                                  result_label=result_label)
+        return Reply("Не знаю такую кнопку.")
 
     # -- команды администратора ------------------------------------------------
     def _admin(self, command, arg):
@@ -321,6 +1039,17 @@ class BotApp:
             if command == "/recent":
                 limit = int(parts[0]) if parts else 10
                 return self._recent(max(1, min(limit, 50)))
+            if command in ("/appeals", "/escalations"):
+                return self._appeals()
+            if command == "/appeal":
+                return self._appeal_card(int(parts[0]))
+            if command == "/closeappeal":
+                appeal_id = int(parts[0])
+                note = " ".join(parts[1:])
+                if self.store.close_escalation(appeal_id, note):
+                    return f"Обращение #{appeal_id} закрыто."
+                return (f"Открытого обращения #{appeal_id} нет "
+                        "(уже закрыто или не существовало).")
         except (ValueError, IndexError) as exc:
             return f"Не понял команду: {exc}. /help — формат команд."
         return "Не знаю такую команду администратора."
@@ -360,6 +1089,11 @@ class BotApp:
             f"Токены модели: вход {stats['prompt_tokens']}, "
             f"выход {stats['eval_tokens']}",
             f"Последний запрос: {_fmt_dt(stats['last_ts'])}",
+            f"Кейсы: {self.store.case_stats(chat_id)['total']}, "
+            f"оценок: {self.store.rating_stats(chat_id)['total']} "
+            f"(средняя {self.store.rating_stats(chat_id)['avg'] or '—'}), "
+            f"эскалаций открытых: "
+            f"{self.store.escalation_stats(chat_id)['open']}",
         ])
 
     def _stats(self):
@@ -391,7 +1125,52 @@ class BotApp:
             lines.append("Топ методик/тем:")
             for name, count in stats["top_methods"]:
                 lines.append(f"  {count} — {name}")
+        cases = stats.get("cases") or {}
+        ratings = stats.get("ratings") or {}
+        escalations = stats.get("escalations") or {}
+        lines.append(f"Кейсы: {cases.get('total', 0)}, открытых "
+                     f"{cases.get('open', 0)}, закрытых "
+                     f"{cases.get('closed', 0)}")
+        lines.append(f"Оценки ответов: {ratings.get('total', 0)}, "
+                     f"средняя {ratings.get('avg') or '—'}, хороших "
+                     f"(4-5) {ratings.get('good', 0)}, плохих (1-2) "
+                     f"{ratings.get('bad', 0)}")
+        lines.append(f"Эскалации к человеку: "
+                     f"{escalations.get('total', 0)}, открытых "
+                     f"{escalations.get('open', 0)}, закрытых "
+                     f"{escalations.get('closed', 0)}")
+        queue = self.queue_status()
+        lines.append(f"Очередь: воркеров {queue['workers']}, активно "
+                     f"{queue['active']}, ждёт {queue['pending']}")
         return "\n".join(lines)
+
+    def _appeals(self):
+        appeals = self.store.list_escalations(status="open", limit=20)
+        if not appeals:
+            return "Открытых обращений к человеку нет."
+        lines = [f"Открытые обращения ({len(appeals)}):"]
+        for appeal in appeals:
+            lines.append(
+                f"#{appeal['id']} | {_fmt_dt(appeal['ts'])} | "
+                f"подписчик {appeal['chat_id']} | кейс "
+                f"{appeal['case_id'] or '—'} | {appeal['reason']}")
+        lines.append("/appeal <id> — контекст, /closeappeal <id> — "
+                     "закрыть.")
+        return "\n".join(lines)
+
+    def _appeal_card(self, appeal_id):
+        appeal = self.store.get_escalation(appeal_id)
+        if not appeal:
+            return f"Обращения #{appeal_id} нет."
+        return "\n".join([
+            f"Обращение #{appeal['id']}: {appeal['status']}, "
+            f"{_fmt_dt(appeal['ts'])}",
+            f"Подписчик: {appeal['chat_id']}, кейс: "
+            f"{appeal['case_id'] or '—'}, причина: {appeal['reason']}",
+            "Контекст:",
+            appeal["context"] or "—",
+            f"Заметка админа: {appeal['admin_note'] or '—'}",
+        ])
 
     def _recent(self, limit):
         rows = self.store.recent_questions(limit)
@@ -409,7 +1188,10 @@ class BotApp:
 def run_polling(config, store, engine, client=None, stop_after=None):
     """Long polling. offset хранится в SQLite, рестарт не повторяет ответы."""
     client = client or TelegramClient(config["telegram_token"])
-    app = BotApp(config, store, engine, sender=client.send_message)
+    app = BotApp(
+        config, store, engine, sender=client.send_message,
+        queue_workers=int(config.get("queue_workers") or 2),
+        callback_answer=getattr(client, "answer_callback_query", None))
     offset = store.get_meta("telegram_offset")
     offset = int(offset) if offset else None
     handled = 0
@@ -433,4 +1215,6 @@ def run_polling(config, store, engine, client=None, stop_after=None):
                 store.set_meta("telegram_offset", offset)
             handled += 1
             if stop_after is not None and handled >= stop_after:
+                app.wait_idle(timeout=30)
+                app.shutdown_queue(timeout=1)
                 return handled

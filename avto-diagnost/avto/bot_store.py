@@ -5,8 +5,10 @@
 (ISO-8601), границы суток и месяца для лимитов считаются в часовом
 поясе из конфига (по умолчанию Europe/Minsk).
 """
+import functools
 import json
 import sqlite3
+import threading
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -53,11 +55,38 @@ class BotStore:
         self.tz_name = tz_name
         if self.db_path.parent and str(self.db_path.parent) != "":
             self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        self.conn = sqlite3.connect(str(self.db_path))
+        # Очередь бота обрабатывает подписчиков в нескольких потоках:
+        # соединение общее, доступ к нему сериализуется RLock, модель
+        # при этом вызывается вне хранилища и подписчики не ждут друг
+        # друга на базе.
+        self._lock = threading.RLock()
+        self.conn = sqlite3.connect(str(self.db_path),
+                                    check_same_thread=False)
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA journal_mode=WAL")
         self.conn.execute("PRAGMA foreign_keys=ON")
+        self.conn.execute("PRAGMA busy_timeout=5000")
         self._init_schema()
+        self._wrap_threadsafe()
+
+    def _wrap_threadsafe(self):
+        # Только методы класса: self.conn тоже callable (shortcut
+        # sqlite3), его оборачивать нельзя.
+        for name in dir(type(self)):
+            if name.startswith("_"):
+                continue
+            attr = getattr(self, name)
+            if not callable(attr):
+                continue
+
+            def make_wrapper(func):
+                @functools.wraps(func)
+                def wrapper(*args, **kwargs):
+                    with self._lock:
+                        return func(*args, **kwargs)
+                return wrapper
+
+            setattr(self, name, make_wrapper(attr))
 
     def close(self):
         self.conn.close()
@@ -99,7 +128,59 @@ class BotStore:
                 key TEXT PRIMARY KEY,
                 value TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS cases (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                chat_id INTEGER NOT NULL,
+                status TEXT NOT NULL DEFAULT 'open',
+                language TEXT NOT NULL DEFAULT 'ru',
+                intake TEXT NOT NULL DEFAULT '{}',
+                pending_field TEXT NOT NULL DEFAULT '',
+                current_step INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                closed_at TEXT
+            );
+            CREATE INDEX IF NOT EXISTS idx_cases_chat
+                ON cases(chat_id, status, id);
+            CREATE TABLE IF NOT EXISTS case_steps (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                case_id INTEGER NOT NULL REFERENCES cases(id),
+                ts TEXT NOT NULL,
+                role TEXT NOT NULL,
+                text TEXT NOT NULL DEFAULT '',
+                result TEXT NOT NULL DEFAULT '',
+                request_id INTEGER
+            );
+            CREATE INDEX IF NOT EXISTS idx_case_steps_case
+                ON case_steps(case_id, id);
+            CREATE TABLE IF NOT EXISTS ratings (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                ts TEXT NOT NULL,
+                chat_id INTEGER NOT NULL,
+                case_id INTEGER,
+                request_id INTEGER,
+                score INTEGER NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS escalations (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                ts TEXT NOT NULL,
+                chat_id INTEGER NOT NULL,
+                case_id INTEGER,
+                reason TEXT NOT NULL DEFAULT '',
+                context TEXT NOT NULL DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'open',
+                closed_at TEXT,
+                admin_note TEXT NOT NULL DEFAULT ''
+            );
+            CREATE INDEX IF NOT EXISTS idx_escalations_status
+                ON escalations(status, id);
             """)
+        # Миграция старых баз: журнал запросов связывается с кейсом.
+        columns = {row[1] for row in
+                   self.conn.execute("PRAGMA table_info(requests)")}
+        if "case_id" not in columns:
+            self.conn.execute(
+                "ALTER TABLE requests ADD COLUMN case_id INTEGER")
         self.conn.commit()
 
     # -- часовой пояс и границы периодов -----------------------------------
@@ -227,17 +308,18 @@ class BotStore:
     # -- журнал запросов и лимиты ------------------------------------------
     def log_request(self, chat_id, question, methods, status, error="",
                     latency_ms=None, answer_chars=None, prompt_tokens=None,
-                    eval_tokens=None, model="", now=None):
+                    eval_tokens=None, model="", case_id=None, now=None):
         now = now or utcnow()
         cur = self.conn.execute(
             """INSERT INTO requests
                (ts, chat_id, question, methods, status, error, latency_ms,
-                answer_chars, prompt_tokens, eval_tokens, model)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                answer_chars, prompt_tokens, eval_tokens, model, case_id)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (_iso(now), int(chat_id), question or "",
              json.dumps(list(methods or []), ensure_ascii=False),
              status, (error or "")[:500], latency_ms, answer_chars,
-             prompt_tokens, eval_tokens, model or ""))
+             prompt_tokens, eval_tokens, model or "",
+             int(case_id) if case_id else None))
         self.conn.commit()
         return cur.lastrowid
 
@@ -327,6 +409,9 @@ class BotStore:
             "subscribers_active": subs["active"] or 0,
             "top_users": top_users,
             "top_methods": top_methods,
+            "cases": self.case_stats(),
+            "ratings": self.rating_stats(),
+            "escalations": self.escalation_stats(),
         }
 
     def user_stats(self, chat_id, now=None):
@@ -352,6 +437,196 @@ class BotStore:
             """SELECT ts, chat_id, question, status FROM requests
                ORDER BY id DESC LIMIT ?""", (int(limit),)).fetchall()
         return [dict(r) for r in rows]
+
+    # -- кейсы диалога по шагам ----------------------------------------------
+    @staticmethod
+    def _case_dict(row):
+        if row is None:
+            return None
+        case = dict(row)
+        try:
+            case["intake"] = json.loads(case.get("intake") or "{}")
+        except (ValueError, TypeError):
+            case["intake"] = {}
+        return case
+
+    def create_case(self, chat_id, language="ru", intake=None,
+                    pending_field="", now=None):
+        now = now or utcnow()
+        cur = self.conn.execute(
+            """INSERT INTO cases
+               (chat_id, status, language, intake, pending_field,
+                current_step, created_at, updated_at)
+               VALUES (?, 'open', ?, ?, ?, 0, ?, ?)""",
+            (int(chat_id), language or "ru",
+             json.dumps(intake or {}, ensure_ascii=False),
+             pending_field or "", _iso(now), _iso(now)))
+        self.conn.commit()
+        return self.get_case(cur.lastrowid)
+
+    def get_case(self, case_id):
+        row = self.conn.execute(
+            "SELECT * FROM cases WHERE id=?", (int(case_id),)).fetchone()
+        return self._case_dict(row)
+
+    def get_open_case(self, chat_id):
+        row = self.conn.execute(
+            """SELECT * FROM cases WHERE chat_id=? AND status='open'
+               ORDER BY id DESC LIMIT 1""", (int(chat_id),)).fetchone()
+        return self._case_dict(row)
+
+    def update_case(self, case_id, intake=None, pending_field=None,
+                    language=None, current_step=None, status=None,
+                    now=None):
+        case = self.get_case(case_id)
+        if case is None:
+            return None
+        now = now or utcnow()
+        merged = dict(case["intake"])
+        if intake:
+            merged.update({k: v for k, v in intake.items()
+                           if v not in (None, "")})
+        self.conn.execute(
+            """UPDATE cases SET intake=?, pending_field=?, language=?,
+                 current_step=?, status=?, updated_at=?,
+                 closed_at=CASE WHEN ?='closed' THEN ?
+                                WHEN ?='open' THEN NULL
+                                ELSE closed_at END
+               WHERE id=?""",
+            (json.dumps(merged, ensure_ascii=False),
+             case["pending_field"] if pending_field is None
+             else pending_field,
+             language or case["language"],
+             case["current_step"] if current_step is None
+             else int(current_step),
+             status or case["status"], _iso(now),
+             status or case["status"], _iso(now),
+             status or case["status"], int(case_id)))
+        self.conn.commit()
+        return self.get_case(case_id)
+
+    def close_case(self, case_id, now=None):
+        return self.update_case(case_id, status="closed",
+                                pending_field="", now=now)
+
+    def add_case_step(self, case_id, role, text, result="",
+                      request_id=None, now=None):
+        now = now or utcnow()
+        cur = self.conn.execute(
+            """INSERT INTO case_steps
+               (case_id, ts, role, text, result, request_id)
+               VALUES (?, ?, ?, ?, ?, ?)""",
+            (int(case_id), _iso(now), role, (text or "")[:8000],
+             result or "", int(request_id) if request_id else None))
+        self.conn.execute(
+            "UPDATE cases SET updated_at=? WHERE id=?",
+            (_iso(now), int(case_id)))
+        self.conn.commit()
+        return cur.lastrowid
+
+    def case_history(self, case_id, limit=50):
+        rows = self.conn.execute(
+            """SELECT * FROM case_steps WHERE case_id=?
+               ORDER BY id DESC LIMIT ?""",
+            (int(case_id), int(limit))).fetchall()
+        return [dict(r) for r in reversed(rows)]
+
+    def case_stats(self, chat_id=None):
+        where = "WHERE chat_id=?" if chat_id else ""
+        params = (int(chat_id),) if chat_id else ()
+        row = self.conn.execute(
+            f"""SELECT COUNT(*) AS total,
+                       SUM(CASE WHEN status='open' THEN 1 ELSE 0 END)
+                           AS open_cases,
+                       SUM(CASE WHEN status='closed' THEN 1 ELSE 0 END)
+                           AS closed_cases
+                FROM cases {where}""", params).fetchone()
+        return {"total": row["total"] or 0,
+                "open": row["open_cases"] or 0,
+                "closed": row["closed_cases"] or 0}
+
+    # -- оценки и эскалации к админу -----------------------------------------
+    def add_rating(self, chat_id, score, case_id=None, request_id=None,
+                   now=None):
+        score = int(score)
+        if score < 1 or score > 5:
+            raise ValueError("Оценка должна быть от 1 до 5")
+        now = now or utcnow()
+        cur = self.conn.execute(
+            """INSERT INTO ratings (ts, chat_id, case_id, request_id, score)
+               VALUES (?, ?, ?, ?, ?)""",
+            (_iso(now), int(chat_id),
+             int(case_id) if case_id else None,
+             int(request_id) if request_id else None, score))
+        self.conn.commit()
+        return cur.lastrowid
+
+    def rating_stats(self, chat_id=None):
+        where = "WHERE chat_id=?" if chat_id else ""
+        params = (int(chat_id),) if chat_id else ()
+        row = self.conn.execute(
+            f"""SELECT COUNT(*) AS total, AVG(score) AS avg_score,
+                       SUM(CASE WHEN score>=4 THEN 1 ELSE 0 END) AS good,
+                       SUM(CASE WHEN score<=2 THEN 1 ELSE 0 END) AS bad
+                FROM ratings {where}""", params).fetchone()
+        return {"total": row["total"] or 0,
+                "avg": round(row["avg_score"], 2)
+                if row["avg_score"] else None,
+                "good": row["good"] or 0, "bad": row["bad"] or 0}
+
+    def create_escalation(self, chat_id, reason, case_id=None,
+                          context="", now=None):
+        now = now or utcnow()
+        cur = self.conn.execute(
+            """INSERT INTO escalations
+               (ts, chat_id, case_id, reason, context, status)
+               VALUES (?, ?, ?, ?, ?, 'open')""",
+            (_iso(now), int(chat_id),
+             int(case_id) if case_id else None, reason or "",
+             (context or "")[:8000]))
+        self.conn.commit()
+        return self.get_escalation(cur.lastrowid)
+
+    def get_escalation(self, escalation_id):
+        row = self.conn.execute(
+            "SELECT * FROM escalations WHERE id=?",
+            (int(escalation_id),)).fetchone()
+        return dict(row) if row else None
+
+    def list_escalations(self, status="open", limit=20):
+        if status:
+            rows = self.conn.execute(
+                """SELECT * FROM escalations WHERE status=?
+                   ORDER BY id DESC LIMIT ?""",
+                (status, int(limit))).fetchall()
+        else:
+            rows = self.conn.execute(
+                "SELECT * FROM escalations ORDER BY id DESC LIMIT ?",
+                (int(limit),)).fetchall()
+        return [dict(r) for r in rows]
+
+    def close_escalation(self, escalation_id, admin_note="", now=None):
+        now = now or utcnow()
+        cur = self.conn.execute(
+            """UPDATE escalations SET status='closed', closed_at=?,
+                 admin_note=? WHERE id=? AND status='open'""",
+            (_iso(now), admin_note or "", int(escalation_id)))
+        self.conn.commit()
+        return cur.rowcount > 0
+
+    def escalation_stats(self, chat_id=None):
+        where = "WHERE chat_id=?" if chat_id else ""
+        params = (int(chat_id),) if chat_id else ()
+        row = self.conn.execute(
+            f"""SELECT COUNT(*) AS total,
+                       SUM(CASE WHEN status='open' THEN 1 ELSE 0 END)
+                           AS open_count,
+                       SUM(CASE WHEN status='closed' THEN 1 ELSE 0 END)
+                           AS closed_count
+                FROM escalations {where}""", params).fetchone()
+        return {"total": row["total"] or 0,
+                "open": row["open_count"] or 0,
+                "closed": row["closed_count"] or 0}
 
     # -- служебные метки (offset long polling и т.п.) -----------------------
     def get_meta(self, key, default=None):
