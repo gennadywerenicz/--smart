@@ -620,24 +620,132 @@
    "hv": false
   },
   "dop-signalizacii-avtozapusk.md": {
-   "vehicles": ["benzin", "dizel", "gibrid48", "hev", "phev", "erev", "ev"],
-   "symptoms": ["dop-oborudovanie", "ne-zavoditsya", "net-zaryadki-12v", "klyuchi", "svyaz-can", "obshaya"],
+   "vehicles": [
+    "benzin",
+    "dizel",
+    "gibrid48",
+    "hev",
+    "phev",
+    "erev",
+    "ev"
+   ],
+   "symptoms": [
+    "dop-oborudovanie",
+    "ne-zavoditsya",
+    "net-zaryadki-12v",
+    "klyuchi",
+    "svyaz-can",
+    "obshaya"
+   ],
    "hv": false
   },
   "dop-multimedia-kamery-svet-farkop.md": {
-   "vehicles": ["benzin", "dizel", "gibrid48", "hev", "phev", "erev", "ev"],
-   "symptoms": ["dop-oborudovanie", "net-zaryadki-12v", "svyaz-can", "obshaya"],
+   "vehicles": [
+    "benzin",
+    "dizel",
+    "gibrid48",
+    "hev",
+    "phev",
+    "erev",
+    "ev"
+   ],
+   "symptoms": [
+    "dop-oborudovanie",
+    "net-zaryadki-12v",
+    "svyaz-can",
+    "obshaya"
+   ],
    "hv": false
   },
   "dop-komfort-bezopasnost.md": {
-   "vehicles": ["benzin", "dizel", "gibrid48", "hev", "phev", "erev", "ev"],
-   "symptoms": ["dop-oborudovanie", "net-zaryadki-12v", "svyaz-can", "obshaya"],
+   "vehicles": [
+    "benzin",
+    "dizel",
+    "gibrid48",
+    "hev",
+    "phev",
+    "erev",
+    "ev"
+   ],
+   "symptoms": [
+    "dop-oborudovanie",
+    "net-zaryadki-12v",
+    "svyaz-can",
+    "obshaya"
+   ],
    "hv": false
   },
   "gbo-diagnostika.md": {
-   "vehicles": ["benzin"],
-   "symptoms": ["gbo", "dop-oborudovanie", "troitsya", "glokhnet", "tyaga-raskhod", "ne-zavoditsya", "obshaya"],
+   "vehicles": [
+    "benzin"
+   ],
+   "symptoms": [
+    "gbo",
+    "dop-oborudovanie",
+    "troitsya",
+    "glokhnet",
+    "tyaga-raskhod",
+    "ne-zavoditsya",
+    "obshaya"
+   ],
    "hv": false
+  },
+  "kitayskie-ev-indeks.md": {
+   "vehicles": [
+    "hev",
+    "phev",
+    "ev",
+    "erev"
+   ],
+   "symptoms": [
+    "kitay-ev",
+    "obshaya",
+    "ne-zaryazhaetsya",
+    "net-ready"
+   ],
+   "hv": true
+  },
+  "kitayskie-ev-marki-modeli.md": {
+   "vehicles": [
+    "hev",
+    "phev",
+    "ev",
+    "erev"
+   ],
+   "symptoms": [
+    "kitay-ev",
+    "obshaya",
+    "pokupka"
+   ],
+   "hv": true
+  },
+  "kitayskie-ev-zaryadka-gbt-ccs.md": {
+   "vehicles": [
+    "phev",
+    "ev",
+    "erev"
+   ],
+   "symptoms": [
+    "kitay-ev",
+    "ne-zaryazhaetsya"
+   ],
+   "hv": true
+  },
+  "kitayskie-ev-diagnostika-remont.md": {
+   "vehicles": [
+    "hev",
+    "phev",
+    "ev",
+    "erev"
+   ],
+   "symptoms": [
+    "kitay-ev",
+    "net-ready",
+    "ne-zavoditsya",
+    "hv-bloki",
+    "net-zaryadki-12v"
+   ],
+   "hv": true
   }
  },
  "symptoms": [
@@ -736,6 +844,10 @@
   {
    "id": "gbo",
    "title": "ГБО: газовое оборудование, диагностика"
+  },
+  {
+   "id": "kitay-ev",
+   "title": "Китайские электромобили и гибриды: BYD, Geely/Zeekr, Voyah, Li Auto, GB/T"
   },
   {
    "id": "obshaya",

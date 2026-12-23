@@ -213,7 +213,7 @@ class TestHvBlokiBms(unittest.TestCase):
                 if m.filename == "hv-bloki-bms-razborka.md"][0].text().lower()
         for word in ("bms", "инвертор", "dc-dc", "obc", "vcu/hcu",
                      "с разборки", "привязать", "не трогать",
-                     "пиропатрон", "резольвер", "hv-безопасность"):
+                     "пиропатрон", "резольвер", "hv-bezopasnost"):
             self.assertIn(word, text)
 
 
@@ -380,3 +380,28 @@ class TestDopOborudovanieGbo(unittest.TestCase):
         for word in ("гбо", "lpg", "cng", "редуктор", "форсунки",
                      "окупаемость", "запах", "нельзя"):
             self.assertIn(word, texts["gbo-diagnostika.md"])
+
+
+class TestKitayskieEv(unittest.TestCase):
+    def setUp(self):
+        self.methods = list_methods(load_catalog())
+
+    def test_kitay_filter_search_content(self):
+        found = filter_methods(self.methods, "ev", "kitay-ev")
+        names = [m.filename for m in found]
+        for fn in ("kitayskie-ev-indeks.md", "kitayskie-ev-marki-modeli.md",
+                   "kitayskie-ev-zaryadka-gbt-ccs.md",
+                   "kitayskie-ev-diagnostika-remont.md"):
+            self.assertIn(fn, names)
+        for query in ("BYD", "Zeekr", "Voyah", "Li Auto", "GB/T", "Blade",
+                      "переходник", "Malanka"):
+            self.assertTrue(any(m.filename.startswith("kitayskie-ev")
+                                for m in search_methods(self.methods, query)),
+                            query)
+        texts = {m.filename: m.text().lower() for m in self.methods}
+        for word in ("byd", "zeekr", "voyah", "li auto", "gb/t", "ccs2",
+                     "lfp", "bms", "изоляц", "hv-bezopasnost"):
+            self.assertIn(word, texts["kitayskie-ev-indeks.md"]
+                          + texts["kitayskie-ev-marki-modeli.md"]
+                          + texts["kitayskie-ev-zaryadka-gbt-ccs.md"]
+                          + texts["kitayskie-ev-diagnostika-remont.md"])
