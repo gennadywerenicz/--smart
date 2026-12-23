@@ -24,6 +24,7 @@ class Method:
     symptoms: list
     hv: bool
     path: Path
+    brands: list = field(default_factory=list)
 
     def text(self):
         return self.path.read_text(encoding="utf-8")
@@ -53,6 +54,7 @@ def list_methods(catalog=None, methods_dir=METHODS_DIR):
             symptoms=m.get("symptoms", []),
             hv=bool(m.get("hv", False)),
             path=path,
+            brands=m.get("brands", []),
         ))
     # HV-безопасность всегда первой для гибрида/электро.
     out.sort(key=lambda x: (x.filename != "hv-bezopasnost.md", x.filename))
