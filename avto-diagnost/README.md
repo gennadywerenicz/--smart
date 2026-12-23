@@ -96,3 +96,25 @@ python3 main.py buycheck                # проверка перед покуп
 Установка одним скриптом: `sh install.sh` рядом с архивом
 `avto-diagnost.tar.gz` — распаковывает в `~/avto-diagnost` и делает
 алиас `avdiag`. Подробно: `docs/INSTRUKCIYA.md`.
+
+## Telegram-бот с локальным ИИ для подписчиков
+
+`bot_main.py` — бот, который отвечает авторизованным подписчикам в
+Telegram локальной моделью Ollama только по методикам программы, по
+шагам устранения неисправности: что проверить, норма, что исключает,
+следующий шаг. Учёт подписчиков, тарифы с лимитами, журнал запросов и
+статистика в SQLite; доступ выдаёт и забирает администратор командами
+`/grant`, `/revoke`, `/extend`, `/list`, `/stats`. Чистый Python без
+зависимостей, токен и admin chat_id только из env или
+`config_local.json` вне git.
+
+```sh
+python3 bot_main.py check               # проверка Ollama и конфига
+python3 bot_main.py run                 # запуск бота (long polling)
+python3 bot_main.py grant 123456789 30 basic Иван
+python3 bot_main.py stats               # статистика из консоли
+```
+
+Подробно: `docs/TELEGRAM-BOT.md` — установка, BotFather, конфиг,
+systemd, команды, резервная копия, приватность и честный результат
+тестов с моками Telegram/Ollama.
