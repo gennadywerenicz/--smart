@@ -572,6 +572,9 @@ class ArchitectureFirstTest(unittest.TestCase):
             architecture="App/state_machine.c модуль состояний\n" * 100)
         self.assertLess(len(first_prompt), 6000)
         self.assertIn("CONFIRM без confirm удерживается", first_prompt)
+        self.assertIn("STATE_RUN", first_prompt)
+        self.assertIn("void state_machine_update(state_machine_inputs_t inputs,", first_prompt)
+        self.assertIn("inputs по значению, не указатель", first_prompt)
 
     def test_outputs_rewritten_after_switch_and_duplicate_typedefs(self):
         from mktree import modelcheck

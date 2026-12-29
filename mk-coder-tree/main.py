@@ -1088,11 +1088,22 @@ def _header_signatures(code):
     code = re.sub(r"/\*.*?\*/", " ", code, flags=re.S)
     code = re.sub(r"//[^\n]*", " ", code)
     lines = []
+    brace_depth = 0
+    previous = ""
     for line in code.splitlines():
         stripped = line.strip()
-        if stripped.startswith(("#include", "#define", "typedef", "struct", "enum", "}")) or \
-                stripped.endswith(";") or stripped.endswith("{"):
+        keep = (
+            brace_depth > 0 or
+            stripped.startswith(("#include", "#define", "typedef", "struct", "enum", "}")) or
+            stripped.endswith(";") or stripped.endswith("{") or
+            previous.endswith((",", "(")))
+        if keep and stripped:
             lines.append(line.rstrip())
+        brace_depth += stripped.count("{") - stripped.count("}")
+        if brace_depth < 0:
+            brace_depth = 0
+        if stripped:
+            previous = stripped
     return "\n".join(lines)
 
 def _architecture_slice(architecture, item):
@@ -1122,7 +1133,10 @@ def _repair_contract_lines(item):
             "outputs->state и outputs->output_enabled задавай только ПОСЛЕ switch: "
             "outputs->state = current_state; "
             "outputs->output_enabled = (current_state == STATE_RUN);",
-            "Нужны state_machine_init/update/get_state, старт STATE_OFF, Board/HMI не вызывать.",
+            "API дословно: void state_machine_init(void); "
+            "void state_machine_update(state_machine_inputs_t inputs, state_machine_outputs_t *outputs); "
+            "state_machine_state_t state_machine_get_state(void); inputs по значению, не указатель, функции не static.",
+            "Старт STATE_OFF, Board/HMI не вызывать, чужие заголовки не включать.",
         ],
         "pwm_output": [
             "Реализуй ровно init/clamp_frequency/clamp_duty/apply/is_enabled из заголовка.",
