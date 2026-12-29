@@ -575,6 +575,15 @@ class ArchitectureFirstTest(unittest.TestCase):
         self.assertIn("STATE_RUN", first_prompt)
         self.assertIn("void state_machine_update(state_machine_inputs_t inputs,", first_prompt)
         self.assertIn("inputs по значению, не указатель", first_prompt)
+        self.assertNotIn("board_api.h", first_prompt)
+        self.assertNotIn("модуль состояний", first_prompt)
+        from mktree import modelcheck
+        stripped = modelcheck.normalize_code(
+            "App/state_machine.c",
+            '#include "state_machine.h"\n#include "power_input.h"\n#include "hmi.h"\n',
+            ["App/state_machine.h"])
+        self.assertNotIn("power_input.h", stripped)
+        self.assertNotIn("hmi.h", stripped)
 
     def test_outputs_rewritten_after_switch_and_duplicate_typedefs(self):
         from mktree import modelcheck

@@ -1096,7 +1096,8 @@ def _header_signatures(code):
             brace_depth > 0 or
             stripped.startswith(("#include", "#define", "typedef", "struct", "enum", "}")) or
             stripped.endswith(";") or stripped.endswith("{") or
-            previous.endswith((",", "(")))
+            previous.endswith((",", "(")) or
+            ("(" in stripped and not stripped.startswith("#")))
         if keep and stripped:
             lines.append(line.rstrip())
         brace_depth += stripped.count("{") - stripped.count("}")
@@ -1165,7 +1166,7 @@ def _file_prompt(state, item, accepted, planned, errors=None, previous=None,
              "Комментируй по-русски как получится: назначение файла/функции и опасные места важнее количества.",
              "Не жертвуй рабочей логикой ради комментариев: сначала компилируемый код и поведение, потом пояснения.",
              "Placeholder/TODO/«Добавьте»/пустые функции запрещены.",
-             "Не выдумывай пины, регистры, даташиты и функции платы вне Board/board_api.h.",
+             "Не выдумывай пины, регистры, даташиты и функции платы вне заголовков пакета.",
              "Типы из системного заголовка не переопределяй typedef-ом в исходнике: только #include заголовка и функции.",
              "Команда, авария, питание и valid приходят входами/параметрами, а не константой return 0/1.",
              "FAULT никогда не переходит напрямую в RUN: только явный сброс в OFF/IDLE и новое подтверждение.",
@@ -1189,12 +1190,18 @@ def _file_prompt(state, item, accepted, planned, errors=None, previous=None,
             "%s=%s %s" % (k, _fmt_num(v["value"]), v["unit"])
             for k, v in state.get("params", {}).items()),
             "Include только именем файла, без папок."]
-        arch_slice = _architecture_slice(architecture, item)
-        if arch_slice:
-            lines += ["", "--- Из принятой архитектуры только текущий этап ---",
-                      arch_slice[:600]]
+        # Срез архитектуры в контрактный файл не кладём: список соседних
+        # модулей заставляет 7B включать чужие заголовки и вызывать их.
         own_header = "App/%s.h" % item["brick"] if item["brick"] else None
-        for rel in (own_header, "Config/config.h", "Board/board_api.h"):
+        header_rels = {
+            "state_machine": (own_header,),
+            "diagnostics": (own_header,),
+            "digital_input": (own_header,),
+            "pwm_output": (own_header, "Config/config.h", "Board/board_api.h"),
+            "storage": (own_header, "Board/board_api.h"),
+        }.get(item["brick"], (own_header, "Config/config.h", "Board/board_api.h"))
+        lines.append("Включай только заголовки из пакета ниже; другие модули не включать и не вызывать.")
+        for rel in header_rels:
             if rel and rel in accepted:
                 shown = _header_signatures(accepted[rel])
                 lines += ["", "--- Заголовок %s (типы и объявления) ---" % rel,

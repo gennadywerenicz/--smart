@@ -453,6 +453,14 @@ def normalize_code(path, code, planned_paths=()):
         code = re.sub(
             r"typedef\s+(?:enum|struct)\s*\{.*?\}\s*(?:%s)\s*;\s*" % contract_types,
             "", code, flags=re.S)
+    if os.path.basename(path) in ("state_machine.c", "diagnostics.c",
+                                   "digital_input.c"):
+        # Чистая логика: чужие заголовки механически убираем, вызовы чужих
+        # модулей всё равно поймает компиляция/валидатор.
+        own = os.path.splitext(os.path.basename(path))[0] + ".h"
+        code = re.sub(
+            r'(?m)^\s*#include\s+"(?!(?:%s)")[^"]+"\s*\n' % re.escape(own),
+            "", code)
     planned_bases = {os.path.basename(p) for p in planned_paths}
     prefix = []
     if re.search(r"\b(u?int(8|16|32|64)_t|size_t)\b", code) and \
