@@ -1095,7 +1095,8 @@ def _header_signatures(code):
             lines.append(line.rstrip())
     return "\n".join(lines)
 
-def _file_prompt(state, item, accepted, planned, errors=None, previous=None):
+def _file_prompt(state, item, accepted, planned, errors=None, previous=None,
+                 architecture=None):
     path = item["path"]
     lines = ["КРИТИЧНО: напиши только один файл %s на C. Без markdown, без дерева файлов, без пересказа ТЗ." % path,
              "Комментируй по-русски как получится: назначение файла/функции и опасные места важнее количества.",
@@ -1176,6 +1177,9 @@ def _file_prompt(state, item, accepted, planned, errors=None, previous=None):
         ]
     elif item["kind"] == "tests":
         lines.append("Тесты: main и минимум 8 assert; края, недостоверный вход, авария, reset, запрещённый переход. Внутренний static не трогать.")
+    if architecture:
+        lines += ["", "--- Принятая архитектура проекта, не противоречь ей ---",
+                  architecture.strip()[:3500]]
     lines.append("Планируемые файлы: " + ", ".join(planned))
     lines.append("Включай только уже принятые заголовки ниже, свой заголовок, config.h и board_api.h; будущие файлы не включай.")
     lines.append("Include только именем файла: #include \"config.h\", не #include \"Config/config.h\".")
@@ -1191,6 +1195,92 @@ def _file_prompt(state, item, accepted, planned, errors=None, previous=None):
     if previous and errors:
         lines += ["", "--- Отклонённый предыдущий файл, исправить по ошибкам выше ---", previous.strip()]
     return "\n".join(lines)
+
+
+def _architecture_prompt(state, directory, planned, errors=None, previous=None):
+    lines = [
+        "КРИТИЧНО: сначала разработай структуру проекта целиком, код пока не пиши.",
+        "Ответ — только ARCHITECTURE.md на русском, без пересказа ТЗ и без кода функций.",
+        "Структура внутри утверждённых кирпичей: новые кирпичи, пины, регистры и API вне системных контрактов не выдумывай.",
+        "Обязательные разделы ровно: Дерево файлов; Модули; Интерфейсы и стыки; Поток данных и состояний; Расчёты и ТАУ; Тесты; Границы системы.",
+        "Назови каждый кирпич по его id и каждый планируемый файл по полному пути.",
+        "Для каждого модуля: ответственность, входы, выходы, безопасное состояние и тест.",
+        "Стыки реши явно: pwm_command_source и diagnostics_writer, если эти кирпичи есть.",
+        "Config задаёт цифры ТЗ, Board — заглушки платы, App — логика/расчёты/ТАУ, Tests — host-проверка.",
+        "",
+        project_header_text(state, directory, planned),
+        "Цифры ТЗ: " + ", ".join(
+            "%s=%s %s" % (k, _fmt_num(v["value"]), v["unit"])
+            for k, v in state.get("params", {}).items()),
+    ]
+    if errors:
+        lines += ["", "ПРЕДЫДУЩАЯ АРХИТЕКТУРА ОТКЛОНЕНА. Исправь только эти ошибки, перепиши целиком:"]
+        lines += ["- " + e for e in errors]
+    if previous and errors:
+        lines += ["", "--- Отклонённая архитектура ---", previous.strip()]
+    return "\n".join(lines)
+
+
+def _ensure_architecture(state, directory, root, planned, model, ctx, predict,
+                         strong_model, file_state, state_path):
+    """Модель сначала проектирует структуру; без неё файлы не генерируются."""
+    import hashlib, json
+    path = "ARCHITECTURE.md"
+    full = os.path.join(root, path)
+    if os.path.exists(full):
+        text = open(full, encoding="utf-8").read()
+        errors = modelcheck.architecture_errors(text, state, planned)
+        if not errors:
+            print("Архитектура уже принята: MODEL-FILES/ARCHITECTURE.md")
+            return text, 0
+        print("Существующая архитектура не проходит проверку, переписываем")
+    errors = None
+    previous = None
+    attempts = (1, 2, 3) if strong_model and strong_model != model else (1, 2)
+    for attempt in attempts:
+        attempt_model = strong_model if attempt == 3 else model
+        print("\n=== Архитектура проекта, попытка %d, модель %s ===" % (attempt, attempt_model))
+        prompt = _architecture_prompt(state, directory, planned, errors, previous)
+        print("Пакет архитектуры: %d символов" % len(prompt))
+        try:
+            raw, meta = ollama_generate(prompt, attempt_model, ctx, max(predict, 2048))
+        except KeyboardInterrupt:
+            print("Остановлено владельцем на архитектуре.")
+            return None, 130
+        except OSError as exc:
+            print("BLOCKED: Ollama недоступна на архитектуре (%s)" % exc)
+            return None, 2
+        text = _strip_code_fence(raw).strip() + "\n"
+        errors = modelcheck.architecture_errors(text, state, planned)
+        if meta.get("done_reason") == "length":
+            errors.append("архитектура обрезана лимитом токенов")
+        if not errors:
+            with open(full, "w", encoding="utf-8") as f:
+                f.write(text)
+            file_state[path] = {"status": "accepted", "attempts": attempt,
+                                "sha256": hashlib.sha256(text.encode()).hexdigest(),
+                                "model": attempt_model}
+            with open(state_path, "w", encoding="utf-8") as f:
+                json.dump(file_state, f, ensure_ascii=False, indent=2)
+            print("ПРИНЯТА архитектура: MODEL-FILES/ARCHITECTURE.md")
+            print(text)
+            return text, 0
+        rejected = os.path.join(root, "rejected", path + ".attempt%d" % attempt)
+        os.makedirs(os.path.dirname(rejected), exist_ok=True)
+        with open(rejected, "w", encoding="utf-8") as f:
+            f.write(text)
+        print("ОТКЛОНЕНА архитектура:")
+        for err in errors:
+            print("-", err)
+        previous = text
+        if attempt == attempts[-1]:
+            file_state[path] = {"status": "blocked", "attempts": attempt,
+                                "errors": errors, "model": attempt_model}
+            with open(state_path, "w", encoding="utf-8") as f:
+                json.dump(file_state, f, ensure_ascii=False, indent=2)
+            print("BLOCKED: архитектура проекта. Файлы не генерируем.")
+            return None, 2
+    return None, 2
 
 
 def project_header_text(state, directory, planned):
@@ -1239,6 +1329,13 @@ def cmd_run_model_files(directory, model="qwen2.5-coder:7b", predict=None, ctx=N
     plan = model_file_plan(state)
     planned = sorted(system_files) + [item["path"] for item in plan]
     print(project_header_text(state, directory, planned))
+    architecture = None
+    if not only:
+        architecture, rc = _ensure_architecture(
+            state, directory, root, planned, model, ctx, predict,
+            strong_model, file_state, state_path)
+        if architecture is None:
+            return rc
     accepted = dict(system_files)
     for item in plan:
         full = os.path.join(root, item["path"])
@@ -1326,7 +1423,8 @@ def cmd_run_model_files(directory, model="qwen2.5-coder:7b", predict=None, ctx=N
             attempt_model = strong_model if attempt == 3 else model
             print("\n=== Файл %s, попытка %d, модель %s, ctx=%d, predict=%d ==="
                   % (path, attempt, attempt_model, ctx, predict))
-            prompt = _file_prompt(state, item, accepted, planned, errors, previous)
+            prompt = _file_prompt(state, item, accepted, planned, errors, previous,
+                                  architecture)
             print("Пакет файла: %d символов" % len(prompt))
             try:
                 raw, meta = ollama_generate(prompt, attempt_model, ctx, predict)

@@ -481,6 +481,31 @@ void state_machine_update(state_machine_inputs_t inputs,
         self.assertIn("outputs->state/output_enabled заданы до switch", joined)
 
 
+class ArchitectureFirstTest(unittest.TestCase):
+    def test_architecture_must_cover_bricks_files_and_joints(self):
+        from mktree import modelcheck
+        state = {"bricks": {"state_machine": {}, "pwm_output": {},
+                            "diagnostics": {}}}
+        planned = ["App/state_machine.c", "App/pwm_output.c",
+                   "App/diagnostics.c", "Config/config.h"]
+        bad = "# Архитектура\nstate_machine\n"
+        joined = "\n".join(modelcheck.architecture_errors(bad, state, planned))
+        self.assertIn("нет раздела: Дерево файлов", joined)
+        self.assertIn("не покрывает кирпич pwm_output", joined)
+        self.assertIn("pwm_command_source", joined)
+        good = "\n".join([
+            "# Архитектура", "## Дерево файлов", *planned,
+            "## Модули", "state_machine pwm_output diagnostics",
+            "## Интерфейсы и стыки", "pwm_command_source diagnostics_writer",
+            "## Поток данных и состояний", "OFF IDLE CONFIRM RUN FAULT",
+            "## Расчёты и ТАУ", "период и скважность из Config",
+            "## Тесты", "host-тесты каждого модуля",
+            "## Границы системы", "пины и драйвер платы задаёт владелец",
+            "Ответственность, входы, выходы и безопасное состояние каждого "
+            "модуля описаны отдельно; авария запрещает выход, reset ведёт в OFF. " * 12])
+        self.assertEqual(modelcheck.architecture_errors(good, state, planned), [])
+
+
 class ContractsBehaviorTest(unittest.TestCase):
     def _accepted(self):
         state = {"title": "PWM",

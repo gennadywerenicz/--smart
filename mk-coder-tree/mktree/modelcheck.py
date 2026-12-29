@@ -45,6 +45,39 @@ BRICK_WORDS = {
 }
 
 
+ARCHITECTURE_SECTIONS = (
+    "Дерево файлов", "Модули", "Интерфейсы и стыки",
+    "Поток данных и состояний", "Расчёты и ТАУ", "Тесты", "Границы системы")
+
+
+def architecture_errors(text, state, planned):
+    """Архитектура модели обязана покрыть кирпичи, файлы и стыки ТЗ."""
+    errs = []
+    clean = (text or "").strip()
+    if len(clean) < 1200:
+        errs.append("архитектура слишком короткая: нет структуры проекта целиком")
+    if len(clean) > 16000:
+        errs.append("архитектура слишком длинная для пакета слабой модели")
+    for section in ARCHITECTURE_SECTIONS:
+        if section.lower() not in clean.lower():
+            errs.append("в архитектуре нет раздела: %s" % section)
+    for bid in state.get("bricks", {}):
+        if bid not in clean:
+            errs.append("архитектура не покрывает кирпич %s" % bid)
+    for rel in planned:
+        if rel not in clean:
+            errs.append("архитектура не покрывает файл %s" % rel)
+    if "pwm_output" in state.get("bricks", {}) and "pwm_command_source" not in clean:
+        errs.append("архитектура не решает стык pwm_command_source")
+    if "diagnostics" in state.get("bricks", {}) and "diagnostics_writer" not in clean:
+        errs.append("архитектура не решает стык diagnostics_writer")
+    if re.search(r"\bP[A-Z]\d+\b|GPIO[A-Z]?->|->(MODER|ODR|IDR|BSRR)\b", clean):
+        errs.append("архитектура выдумывает пины/регистры конкретного МК")
+    if re.search(r"placeholder|todo|добавьте", clean, re.I):
+        errs.append("архитектура содержит заглушки вместо решений")
+    return errs
+
+
 def extract_files(text):
     """Достать файлы из ответа вида ### App/x.c + блок кода.
 
