@@ -438,6 +438,48 @@ void state_machine_update(state_machine_inputs_t inputs,
         self.assertEqual(modelcheck.file_errors(
             "App/state_machine.c", code, ["App/state_machine.h"]), [])
 
+    def test_live_7b_state_machine_errors_named_at_once(self):
+        from mktree import modelcheck
+        code = """
+#include "state_machine.h"
+static state_machine_state_t current_state = STATE_OFF;
+void state_machine_init(void) { current_state = STATE_OFF; }
+state_machine_state_t state_machine_get_state(void) { return current_state; }
+void state_machine_update(state_machine_inputs_t inputs,
+                          state_machine_outputs_t *outputs) {
+    outputs->state = current_state;
+    outputs->output_enabled = (current_state == STATE_RUN);
+    switch (current_state) {
+        case STATE_OFF:
+            if (inputs.valid && inputs.power_good && inputs.command_valid && !inputs.fault)
+                current_state = STATE_IDLE;
+            break;
+        case STATE_IDLE:
+            if (inputs.start_request) current_state = STATE_CONFIRM;
+            break;
+        case STATE_CONFIRM:
+            if (inputs.confirm && !inputs.stop_request)
+                current_state = STATE_RUN;
+            break;
+        case STATE_RUN:
+            if (inputs.stop_request) current_state = STATE_IDLE;
+            else if (inputs.fault || !inputs.valid || !inputs.power_good || !inputs.command_valid)
+                current_state = STATE_FAULT;
+            break;
+        case STATE_FAULT:
+            if (inputs.reset_request && inputs.valid && inputs.power_good && !inputs.fault)
+                current_state = STATE_OFF;
+            break;
+    }
+}
+"""
+        joined = "\n".join(modelcheck.file_errors(
+            "App/state_machine.c", code, ["App/state_machine.h"]))
+        self.assertIn("IDLE->CONFIRM без", joined)
+        self.assertIn("CONFIRM->RUN без", joined)
+        self.assertIn("CONFIRM не возвращается в IDLE", joined)
+        self.assertIn("outputs->state/output_enabled заданы до switch", joined)
+
 
 class ContractsBehaviorTest(unittest.TestCase):
     def _accepted(self):

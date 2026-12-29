@@ -479,10 +479,17 @@ def file_errors(path, code, planned_paths):
             errs.append("IDLE напрямую в RUN запрещён: сначала STATE_CONFIRM и отдельное confirm")
         if not _transition_to(idle, "STATE_CONFIRM"):
             errs.append("IDLE не переходит в STATE_CONFIRM по start_request")
+        elif not all(x in idle for x in (
+                "start_request", "valid", "power_good", "command_valid", "fault")) and not (
+                "ready" in idle and all(x in update_body for x in (
+                    "valid", "power_good", "command_valid", "fault"))):
+            errs.append("IDLE->CONFIRM без start_request/valid/power_good/command_valid/!fault")
         confirm_case = cases.get("STATE_CONFIRM", "")
         if _transition_to(confirm_case, "STATE_RUN") and not all(
-                x in confirm_case for x in ("confirm", "valid", "power_good", "command_valid", "fault")):
-            errs.append("CONFIRM->RUN без confirm/valid/power_good/command_valid/!fault")
+                x in confirm_case for x in ("confirm", "valid", "power_good", "command_valid", "fault", "stop_request")):
+            errs.append("CONFIRM->RUN без confirm/valid/power_good/command_valid/!fault/!stop_request")
+        if not _transition_to(confirm_case, "STATE_IDLE"):
+            errs.append("CONFIRM не возвращается в IDLE без confirm или при stop_request")
         run = cases.get("STATE_RUN", "")
         if not _transition_to(run, "STATE_FAULT"):
             errs.append("RUN не уходит в FAULT при аварии/недостоверном входе")
@@ -498,6 +505,10 @@ def file_errors(path, code, planned_paths):
             errs.append("FAULT сбрасывается без reset_request/valid/power_good/!fault")
         if re.search(r"\bprocess_(command|confirm|fault)\s*\(", fault_case):
             errs.append("в FAULT вызывается общий process_*: авария держится до явного reset_request")
+        switch_pos = update_body.find("switch")
+        outputs_pos = update_body.find("outputs->state")
+        if outputs_pos >= 0 and switch_pos >= 0 and outputs_pos < switch_pos:
+            errs.append("outputs->state/output_enabled заданы до switch: выход отстанет от нового состояния на один вызов")
         if "output_enabled" not in clean:
             errs.append("output_enabled не задаётся")
         elif not re.search(r"output_enabled\s*=\s*\(?\s*\w*state\w*\s*==\s*STATE_RUN", clean) and \

@@ -8,7 +8,7 @@ import re
 from .catalog import BOARD_CAP, BRICKS
 from .tree import COMMON, NODES
 
-VERSION = "mk-coder-tree 1.6 v30-joint-decisions (2026-12-29)"
+VERSION = "mk-coder-tree 1.7 v31-state-repair (2026-12-29)"
 UNKNOWN_TOKENS = {"?", "не знаю", "незнаю", "позже", "unknown"}
 YES = {"д", "да", "y", "yes", "+"}
 NO = {"н", "нет", "n", "no", "-"}

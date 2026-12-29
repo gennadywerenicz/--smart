@@ -1139,6 +1139,8 @@ def _file_prompt(state, item, accepted, planned, errors=None, previous=None):
                 "IDLE напрямую в RUN запрещён. OFF сам в IDLE без valid/power_good запрещён. FAULT по таймеру, command или confirm не сбрасывать.",
                 "state_machine_update не вызывать рекурсивно из helper-функций. Board/HMI из state_machine.c не вызывать: это чистая логика, индикация в App.",
                 "output_enabled можно задать один раз в конце как outputs->output_enabled = (current_state == STATE_RUN); это считается заданием во всех ветках.",
+                "outputs->state и outputs->output_enabled задавай ПОСЛЕ switch, иначе выход отстанет от нового состояния на один вызов.",
+                "Условие CONFIRM->RUN перепиши дословно: inputs.confirm && inputs.valid && inputs.power_good && inputs.command_valid && !inputs.fault && !inputs.stop_request. Если условие ложно, CONFIRM возвращается в STATE_IDLE.",
                 "Нужны state_machine_init, state_machine_update, state_machine_get_state. Начальное состояние STATE_OFF.",
             ]
         elif item["brick"] == "pwm_output":
