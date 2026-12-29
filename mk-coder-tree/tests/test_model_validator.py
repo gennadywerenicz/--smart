@@ -567,6 +567,11 @@ class ArchitectureFirstTest(unittest.TestCase):
         self.assertNotIn("CONFIRM без confirm или при stop_request -> IDLE", prompt)
         self.assertIn("только ПОСЛЕ switch", prompt)
         self.assertLess(len(prompt), 6000)
+        first_prompt = main._file_prompt(
+            state, item, accepted, ["App/state_machine.c"],
+            architecture="App/state_machine.c модуль состояний\n" * 100)
+        self.assertLess(len(first_prompt), 6000)
+        self.assertIn("CONFIRM без confirm удерживается", first_prompt)
 
     def test_outputs_rewritten_after_switch_and_duplicate_typedefs(self):
         from mktree import modelcheck

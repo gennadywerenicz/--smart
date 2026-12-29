@@ -1090,7 +1090,7 @@ def _header_signatures(code):
     lines = []
     for line in code.splitlines():
         stripped = line.strip()
-        if stripped.startswith(("#include", "typedef", "struct", "enum", "}")) or \
+        if stripped.startswith(("#include", "#define", "typedef", "struct", "enum", "}")) or \
                 stripped.endswith(";") or stripped.endswith("{"):
             lines.append(line.rstrip())
     return "\n".join(lines)
@@ -1157,14 +1157,16 @@ def _file_prompt(state, item, accepted, planned, errors=None, previous=None,
              "FAULT никогда не переходит напрямую в RUN: только явный сброс в OFF/IDLE и новое подтверждение.",
              "Watchdog не останавливать. Watchdog кормить только после проверок живого цикла.",
              ""]
-    if errors:
-        # Ремонт малым пакетом: предыдущий файл не вкладываем, иначе 7B
-        # копирует его целиком вместе с ошибками. Только ошибки, короткий
-        # контракт кирпича и нужные заголовки.
-        lines += ["ПРЕДЫДУЩИЙ ВАРИАНТ ОТКЛОНЁН. Не копируй его: напиши файл заново, "
-                  "закрыв именно эти ошибки:"]
-        lines += ["- " + e for e in errors]
-        lines += _repair_contract_lines(item)
+    contract_lines = _repair_contract_lines(item)
+    if item["kind"] == "source" and contract_lines:
+        # Контрактный исходник малым пакетом с первой попытки: большой пакет
+        # на 10k символов заставляет 7B терять одно условие за раз.
+        # Предыдущий файл не вкладываем, иначе модель копирует ошибки.
+        if errors:
+            lines += ["ПРЕДЫДУЩИЙ ВАРИАНТ ОТКЛОНЁН. Не копируй его: напиши файл заново, "
+                      "закрыв именно эти ошибки:"]
+            lines += ["- " + e for e in errors]
+        lines += contract_lines
         if item["brick"]:
             brick = BRICKS[item["brick"]]
             lines += ["Правило МК: %s" % brick["mcu_rule"],
@@ -1173,12 +1175,16 @@ def _file_prompt(state, item, accepted, planned, errors=None, previous=None,
             "%s=%s %s" % (k, _fmt_num(v["value"]), v["unit"])
             for k, v in state.get("params", {}).items()),
             "Include только именем файла, без папок."]
+        arch_slice = _architecture_slice(architecture, item)
+        if arch_slice:
+            lines += ["", "--- Из принятой архитектуры только текущий этап ---",
+                      arch_slice[:600]]
         own_header = "App/%s.h" % item["brick"] if item["brick"] else None
         for rel in (own_header, "Config/config.h", "Board/board_api.h"):
             if rel and rel in accepted:
-                shown = accepted[rel] if rel != "Board/board_api.h" \
-                    else _header_signatures(accepted[rel])
-                lines += ["", "--- Заголовок %s ---" % rel, shown.strip()]
+                shown = _header_signatures(accepted[rel])
+                lines += ["", "--- Заголовок %s (типы и объявления) ---" % rel,
+                          shown.strip()]
         return "\n".join(lines)
     lines.append("Проект: %s" % state["title"])
     lines.append("Решения стыков ТЗ: источник команды PWM=%s; автор diagnostics=%s" % (
@@ -1552,9 +1558,9 @@ def cmd_run_model_files(directory, model="qwen2.5-coder:7b", predict=None, ctx=N
                 continue
         errors = None
         previous = None
-        attempts = (1, 2, 3) if strong_model and strong_model != model else (1, 2)
+        attempts = (1, 2, 3)
         for attempt in attempts:
-            attempt_model = strong_model if attempt == 3 else model
+            attempt_model = strong_model if attempt == 3 and strong_model else model
             print("\n=== Файл %s, попытка %d, модель %s, ctx=%d, predict=%d ==="
                   % (path, attempt, attempt_model, ctx, predict))
             prompt = _file_prompt(state, item, accepted, planned, errors, previous,
