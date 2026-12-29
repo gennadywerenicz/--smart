@@ -1,0 +1,1484 @@
+# -*- coding: utf-8 -*-
+"""mk-coder-tree: ТЗ нисходящим деревом ветвления к кирпичам.
+
+Использование:
+  python3 main.py version
+  python3 main.py init ~/test-tree "Контроллер вентилятора"
+  python3 main.py tz ~/test-tree
+  python3 main.py tz ~/test-tree --answers examples/ntc-fan.answers.txt
+  python3 main.py status ~/test-tree
+  python3 main.py migrate ~/test-tree
+  python3 main.py bricks [brick_id]
+  python3 main.py run-model ~/test-tree [qwen2.5-coder:3b] [--predict 2048] [--ctx 6144]
+  python3 main.py validate-model ~/test-tree
+  python3 main.py run-model-files ~/test-tree [qwen2.5-coder:7b] [--strong-model qwen2.5-coder:32b]
+  python3 main.py validate-model-files ~/test-tree
+
+Один вопрос — один короткий ответ. Вариант кирпича владелец утверждает
+явно («д») или отклоняет («н», тогда предлагается следующий вариант).
+«не знаю» не прячется: разработка при закрытых воротах не начинается.
+«назад» возвращает предыдущий вопрос.
+"""
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+from mktree.catalog import BRICKS, GITHUB_REPO
+from mktree.engine import (VERSION, AnswerError, answer, choice_of, current, gate,
+                           queue_missing_joint_decisions, realism_warnings,
+                           load_state, new_state, run_answers, save_state)
+from mktree.render import card_text, write_project
+from mktree import modelcheck
+from mktree.tree import NODES
+
+
+def format_question(state):
+    item = current(state)
+    if item is None:
+        return "Вопросов нет. ТЗ заполнено."
+    lines = []
+    done_path = " → ".join(p["label"] for p in state["path"][-3:])
+    if done_path:
+        lines.append("Путь: ... %s" % done_path)
+    if item["type"] == "node":
+        node = NODES[item["id"]]
+        lines.append("")
+        lines.append(node["question"])
+        for i, c in enumerate(node["choices"], 1):
+            extra = ""
+            if c["bricks"]:
+                extra = "  [кирпичи: %s]" % ", ".join(c["bricks"])
+            lines.append("  %d. %s%s" % (i, c["label"], extra))
+        lines.append("  ?. Не знаю / решить позже (разработку это заблокирует)")
+        lines.append("  другое. Экзотика вне дерева (нужна отдельная карточка)")
+        lines.append("Ответ: номер варианта")
+    elif item["type"] == "variant":
+        brick = BRICKS[item["brick"]]
+        v = brick["variants"][item["index"]]
+        lines.append("")
+        lines.append("Кирпич: %s (`%s`)" % (brick["title"], item["brick"]))
+        lines.append("Предлагаю вариант %d из %d: %s"
+                     % (item["index"] + 1, len(brick["variants"]), v["name"]))
+        lines.append("  Совет: %s" % v["advice"])
+        lines.append("  Когда: %s" % v["when"])
+        lines.append("  Когда нельзя: %s" % v["not_when"])
+        lines.append("  Карточка целиком: docs/cards/%s.md" % item["brick"])
+        lines.append("  Материалы владельца: %s" % GITHUB_REPO)
+        lines.append("Все варианты: " + "; ".join("%d %s" % (i+1, x["name"]) for i, x in enumerate(brick["variants"])))
+        lines.append("Выбрать вариант: номер — утвердить этот, д — текущий, н — следующий, назад — предыдущий вопрос")
+    elif item["type"] == "param":
+        spec = item["spec"]
+        lines.append("")
+        lines.append("%s (диапазон дерева %s..%s %s)"
+                     % (spec["question"], spec["min"], spec["max"], spec["unit"]))
+        lines.append("Ответ: одна цифра, например «%s» или «%s %s». "
+                     "«не знаю» заблокирует разработку."
+                     % (spec["min"] if spec["min"] > 0 else 1,
+                        spec["min"] if spec["min"] > 0 else 1, spec["unit"]))
+    lines.append("(«назад» — предыдущий вопрос, «b» — страница темы из учебника (book))")
+    return "\n".join(lines)
+
+
+def _state_path(directory):
+    return os.path.join(directory, "state.json")
+
+
+def cmd_init(directory, title):
+    if os.path.exists(_state_path(directory)):
+        print("Проект уже есть: %s. Продолжай командой tz или возьми другую папку."
+              % directory)
+        return 1
+    state = new_state(title)
+    write_project(state, directory)
+    print("Создан проект: %s" % directory)
+    print("Дальше: python3 main.py tz %s" % directory)
+    return 0
+
+
+def cmd_tz(directory, answers_file=None):
+    state = load_state(_state_path(directory))
+    if answers_file:
+        with open(answers_file, encoding="utf-8") as f:
+            tokens = [ln.strip() for ln in f
+                      if ln.strip() and not ln.strip().startswith("#")]
+        try:
+            run_answers(state, tokens)
+        except AnswerError as e:
+            write_project(state, directory)
+            print("Ошибка в ответах: %s" % e)
+            return 1
+        write_project(state, directory)
+        print(cmd_status_text(state, directory))
+        return 0 if gate(state)[0] else 2
+    while current(state) is not None:
+        print(format_question(state))
+        try:
+            token = input("> ")
+        except (EOFError, KeyboardInterrupt):
+            write_project(state, directory)
+            print("\nСохранено. Продолжить: python3 main.py tz %s" % directory)
+            return 0
+        if token.strip().lower() in ("b", "book", "у", "учебник", "тема", "помощь"):
+            item = current(state)
+            print("\n--- Страница темы из учебника/карточки ---")
+            if item and item.get("type") == "variant":
+                print(card_text(item["brick"], deep=True))
+            else:
+                print("Тема текущего пункта ТЗ: смотри docs/G474-REALITY-PROFILE.md и материалы владельца %s" % GITHUB_REPO)
+            while True:
+                print("\nНавигация по учебнику: номер темы, Enter — вернуться в то же место ТЗ")
+                topics = sorted(BRICKS.items())
+                for i, (bid, brick) in enumerate(topics, 1):
+                    print("  %d. %s (%s)" % (i, brick["title"], bid))
+                choice = input("Тема учебника> ").strip()
+                if not choice:
+                    break
+                if choice.isdigit() and 1 <= int(choice) <= len(topics):
+                    print(card_text(topics[int(choice)-1][0], deep=True))
+                else:
+                    print("Нет такой темы. Enter — вернуться в ТЗ.")
+            continue
+        try:
+            answer(state, token)
+        except AnswerError as e:
+            print("Не принято: %s" % e)
+            continue
+        write_project(state, directory)
+    print(cmd_status_text(state, directory))
+    return 0 if gate(state)[0] else 2
+
+
+def cmd_migrate(directory):
+    state = load_state(_state_path(directory))
+    missing = queue_missing_joint_decisions(state)
+    write_project(state, directory)
+    if not missing:
+        print("Миграция не нужна: решения стыков уже есть в ТЗ.")
+        print(cmd_status_text(state, directory))
+        return 0 if gate(state)[0] else 2
+    print("В старое ТЗ добавлены только новые вопросы: %s" % ", ".join(missing))
+    print("Ответь на них: python3 main.py tz %s" % directory)
+    return 0
+
+
+def cmd_status_text(state, directory):
+    ok, reasons = gate(state)
+    lines = ["Проект: %s (%s)" % (state["title"], directory),
+             "Путь: %s" % (" → ".join(p["label"] for p in state["path"]) or "—"),
+             "Кирпичей: %d, утверждено: %d, цифр ТЗ: %d, вопросов осталось: %d"
+             % (len(state["bricks"]),
+                sum(1 for r in state["bricks"].values() if r["approved"] is not None),
+                len(state["params"]), len(state["queue"])),
+             "Ворота перед разработкой: %s" % ("ОТКРЫТЫ" if ok else "ЗАКРЫТЫ")]
+    for r in reasons:
+        lines.append("  - %s" % r)
+    for w in realism_warnings(state):
+        lines.append("  ! Реалистичность: %s" % w)
+    if ok:
+        lines.append("Файлы: TZ.md, RESULT.md, MODEL-PACKET.md, firmware/")
+    return "\n".join(lines)
+
+
+def model_defaults(model):
+    """Бюджет ответа по размеру модели: время не лечит обрезанный вывод."""
+    name = model.lower()
+    if ":3b" in name or ":7b" in name:
+        return 6144, 2048
+    return 4096, 1024
+
+
+def cmd_run_model(directory, model="qwen2.5-coder:14b", predict=None, ctx=None):
+    import json, urllib.request
+    default_ctx, default_predict = model_defaults(model)
+    ctx = ctx or default_ctx
+    predict = predict or default_predict
+    packet = open(os.path.join(directory, "MODEL-PACKET.md"), encoding="utf-8").read()
+    critical = """КРИТИЧНО, ПРОВЕРКА ОТКЛОНИТ ОТВЕТ БЕЗ ЭТОГО:
+1. Все комментарии в коде только по-русски и объясняют назначение, входы, выходы,
+   безопасное состояние и почему так. Английский комментарий запрещён.
+2. Первый блок кода Config/config.h начинается русским комментарием назначения файла.
+3. Перед каждой функцией русский комментарий. Объявления и приведения типов объясняй в скобках.
+4. Placeholder, TODO, Additional tests и пустые функции запрещены.
+
+"""
+    prompt = critical + packet + """
+
+Задача модели: напиши проект только на C, не Python.
+Не повторяй ТЗ, утверждённые кирпичи, стыки, введение и план. Начни сразу с дерева файлов.
+До первого блока кода максимум 15 строк. Бюджет ответа трать на код и тесты, не на пересказ пакета.
+Обязательно: каждый файл отдельным заголовком ### App/имя.c и блоком кода;
+Config/config.h только один, App/config.h запрещён; Board/board_api.h и Board/board_stub.c;
+расчёты CALC по краям; Config цифрами через #define точно по ключам ТЗ;
+App состояниями, начальное состояние OFF/INIT/IDLE, не RUN;
+логика настоящая: переходы IDLE->RUN по подтверждению, RUN->FAULT по аварии, FAULT только явный сброс;
+host-тесты кодом C минимум с 8 assert, не описанием словами и без «Добавьте».
+Комментируй по-русски как получится, назначение и опасные места важнее количества.
+Рабочая логика, компиляция и тесты важнее плотности комментариев. Входы, выходы,
+безопасное состояние и почему так; объявления и приведения типов объясняй в скобках;
+стандартные и HAL-функции подписывай рядом. Английские заглушки вида // Enable PWM не считаются комментариями.
+Запрещены Placeholder, TODO, Additional tests, «Добавьте», пустые тела и пустые ветки.
+Команда/авария/питание не константы return 0/1. FAULT не переходит напрямую в RUN.
+Watchdog не останавливать. Board-заглушка обязана
+возвращать безопасное значение и в комментарии говорить, что реализовать по мануалу платы.
+Не пиши, что всё реализовано, если есть заглушки или непроверенное железо.
+Расчёты CALC не пересчитывай единицы выдуманно: 1 Гц = 1 Hz, 200000 Гц = 200000 Hz.
+Драйвер конкретного МК не пиши. Не выдумывай пины, регистры и даташиты.
+Все блоки кода закрой. Если места мало, сокращай пояснения, а не код и тесты.
+Повтор критичного: комментарии только русские и объясняющие; английский комментарий = отклонение."""
+    data = json.dumps({
+        "model": model,
+        "prompt": prompt,
+        "stream": True,
+        "options": {"num_ctx": ctx, "num_predict": predict},
+    }).encode()
+    req = urllib.request.Request(
+        "http://127.0.0.1:11434/api/generate",
+        data=data,
+        headers={"Content-Type": "application/json"},
+    )
+    out = ""
+    meta = {"model": model, "num_ctx": ctx, "num_predict": predict,
+            "done_reason": "running", "chars": 0}
+    meta_path = os.path.join(directory, "MODEL-RUN.json")
+    with open(meta_path, "w", encoding="utf-8") as meta_file:
+        json.dump(meta, meta_file, ensure_ascii=False, indent=2)
+    print("Модель работает потоком: ctx=%d, predict=%d..." % (ctx, predict))
+    output_path = os.path.join(directory, "MODEL-OUTPUT.md")
+    interrupted = False
+    try:
+        with open(output_path, "w", encoding="utf-8") as output_file:
+            with urllib.request.urlopen(req, timeout=1800) as response:
+                for line in response:
+                    if not line.strip():
+                        continue
+                    item = json.loads(line.decode())
+                    chunk = item.get("response", "")
+                    out += chunk
+                    output_file.write(chunk)
+                    output_file.flush()
+                    print(chunk, end="", flush=True)
+                    if item.get("done"):
+                        meta["done_reason"] = item.get("done_reason")
+                        meta["eval_count"] = item.get("eval_count")
+                        meta["prompt_eval_count"] = item.get("prompt_eval_count")
+    except KeyboardInterrupt:
+        interrupted = True
+        meta["done_reason"] = "interrupted"
+        print("\nОстановлено владельцем. Частичный ответ сохранён в MODEL-OUTPUT.md.")
+    meta["chars"] = len(out)
+    with open(os.path.join(directory, "MODEL-RUN.json"), "w", encoding="utf-8") as meta_file:
+        json.dump(meta, meta_file, ensure_ascii=False, indent=2)
+    print("\nМодель написала MODEL-OUTPUT.md, символов: %d, причина остановки: %s"
+          % (len(out), meta.get("done_reason") or "не сообщена"))
+    if meta.get("done_reason") == "length":
+        print("ВНИМАНИЕ: ответ обрезан лимитом токенов, а не закончен моделью.")
+    return 130 if interrupted else 0
+
+
+def model_errors(text, meta=None, state=None, compile_check=False):
+    import re
+    errs = []
+    if re.search(r'BOARD_PIN_\w+\s+\d+', text):
+        errs.append("пины числами: заменить на BOARD_PIN_UNASSIGNED")
+    if re.search(r'\b(PA|PB|PC|PD|PE|PF|PG)\d+\b|GPIO\d+', text):
+        errs.append("конкретные пины МК выдуманы")
+    if re.search(r'\b(TIM|ADC|USART|SPI|I2C)\d+->', text):
+        errs.append("регистры конкретного МК в App/Board заглушках")
+    if text.count('```') % 2:
+        errs.append("незакрытый блок кода: вывод обрезан")
+    if meta and meta.get("done_reason") == "length":
+        errs.append("ответ обрезан лимитом токенов: увеличить --predict или резать пакет")
+    if meta and meta.get("done_reason") in ("interrupted", "running"):
+        errs.append("прогон остановлен владельцем или не завершён: ответ частичный")
+    if re.search(r'```\s*python\b|\bclass\s+App\b|\bdef\s+\w+\s*\(', text, re.I):
+        errs.append("код не на C: Python вместо C-проекта")
+    first_code = text.find('```')
+    if first_code > 2500 or "Утверждённые кирпичи" in text[:first_code if first_code >= 0 else len(text)]:
+        errs.append("модель пересказала пакет вместо кода: начать сразу с дерева файлов")
+    if re.search(r'void\s+app_(init|loop)\s*\([^)]*\)\s*\{\s*(//[^\n]*\s*)?\}', text):
+        errs.append("пустые app_init/app_loop: логика состояниями не написана")
+    if re.search(r'\bPlaceholder\b|\bTODO\b|Additional tests', text, re.I):
+        errs.append("заглушки Placeholder/TODO/Additional tests вместо логики и тестов")
+    empty_bodies = re.findall(
+        r'\b\w+\s+\w+\s*\([^;{}]*\)\s*\{\s*(?://[^\n]*\n\s*)*\}',
+        text)
+    if len(empty_bodies) >= 3:
+        errs.append("много пустых тел функций: скелет без логики")
+    cyrillic_comments = re.findall(r'//[^\n]*[А-Яа-яЁё]', text)
+    cyrillic_comments += re.findall(r'/\*.*?\*/', text, re.S)
+    function_defs = re.findall(r'^\s*(?:static\s+)?\w[\w\s\*]*\b\w+\s*\([^;{}]*\)\s*\{', text, re.M)
+    cyrillic_comments = [c for c in cyrillic_comments if re.search(r"[А-Яа-яЁё]", c)]
+    if len(cyrillic_comments) < max(5, len(function_defs) // 2):
+        errs.append("нет русских комментариев: назначение, входы, выходы, безопасное состояние, почему")
+    if re.search(r'\b(u?int(8|16|32|64)_t)\b', text) and 'stdint.h' not in text:
+        errs.append("типы uint*_t без #include <stdint.h>")
+    if re.search(r'everything is implemented|всё реализовано|все реализовано', text, re.I) and \
+            re.search(r'Placeholder|BOARD_PIN_UNASSIGNED', text):
+        errs.append("ложное заявление о полной реализации при заглушках")
+    for path in ("App/", "Config/", "Board/", "Tests/"):
+        if path not in text:
+            errs.append("нет файлового раздела %s" % path)
+    if not re.search(r'\b\w+\.[ch]\b', text):
+        errs.append("нет файлов .c/.h: структура не доведена до кода")
+    if "#define" not in text:
+        errs.append("нет Config цифрами через #define")
+    if "BOARD_PIN_UNASSIGNED" not in text:
+        errs.append("нет Board-заглушек BOARD_PIN_UNASSIGNED")
+    if not re.search(r'\btest_\w+\.c\b', text) or "assert" not in text:
+        errs.append("host-тесты не кодом C с assert")
+    if re.search(r'(state|состояние)\s*=\s*[\'"]RUN[\'"]|current_state\s*=\s*STATE_RUN', text, re.I):
+        errs.append("начальное состояние RUN: старт должен быть OFF/INIT/IDLE")
+    if re.search(r'case\s+RUN\s*:.*?if\s*\([^)]*(power_good|питание[^)]*хорош)', text, re.S | re.I) and 'FAULT' in text:
+        errs.append("проверить условие аварии в RUN: FAULT при хорошем условии")
+    for left, right in re.findall(
+            r'CALC[^\n=]*=\s*([0-9]+(?:[.,][0-9]+)?)\s*(?:Гц|Hz)\s*=\s*([0-9]+(?:[.,][0-9]+)?)\s*(?:Гц|Hz)',
+            text, re.I):
+        if float(left.replace(",", ".")) != float(right.replace(",", ".")):
+            errs.append("CALC частоты врёт: Гц и Hz одна единица, множитель выдуман")
+            break
+    if "STATE" not in text.upper() and "состояни" not in text.lower():
+        errs.append("нет логики состояниями")
+    files, duplicates = modelcheck.extract_files(text)
+    for dup in duplicates:
+        errs.append("дубль файла/заголовка: %s" % dup)
+    # Старый тест формы без файлов не должен маскировать настоящий ответ:
+    # если модель обещала файлы, проверяем извлечённый проект целиком.
+    if files or "App/" in text:
+        errs.extend(modelcheck.semantic_errors(text, files, state))
+    if compile_check:
+        errs.extend(modelcheck.compile_errors(files))
+    # Один и тот же косяк не печатать пять раз.
+    unique = []
+    for err in errs:
+        if err not in unique:
+            unique.append(err)
+    return unique
+
+def cmd_validate_model(directory):
+    import json
+    text = open(os.path.join(directory, "MODEL-OUTPUT.md"), encoding="utf-8").read()
+    meta = None
+    meta_path = os.path.join(directory, "MODEL-RUN.json")
+    if os.path.exists(meta_path):
+        try:
+            meta = json.load(open(meta_path, encoding="utf-8"))
+        except (OSError, ValueError):
+            meta = None
+    state = None
+    if os.path.exists(_state_path(directory)):
+        try:
+            state = load_state(_state_path(directory))
+        except Exception:
+            state = None
+    errs = model_errors(text, meta, state=state, compile_check=True)
+    if errs:
+        print("ВАЛИДАТОР: ОТКЛОНИТЬ")
+        for e in errs: print("-",e)
+        repair = "# Исправить только эти места" + chr(10) + chr(10) + chr(10).join("- " + e for e in errs) + chr(10)
+        open(os.path.join(directory, "REPAIR-PACKET.md"), "w", encoding="utf-8").write(repair)
+
+        print("Пакет исправления: REPAIR-PACKET.md")
+        return 2
+    print("ВАЛИДАТОР: принят только как host-скелет: компиляция и host-тесты прошли, железо не проверено")
+    return 0
+
+
+def _fmt_num(value):
+    if float(value) == int(float(value)):
+        return str(int(float(value)))
+    return ("%g" % float(value))
+
+
+CONTRACT_BRICKS = {
+    "state_machine", "pwm_output", "diagnostics", "storage", "digital_input",
+}
+
+
+def system_model_files(state):
+    """Config и Board задаёт система, а не слабая модель.
+
+    Цифры ТЗ и безопасные заглушки нельзя доверять переписыванию моделью:
+    она уже теряла кирпичи, дублировала config.h и выдумывала вызовы платы.
+    Модель пишет App-модули и тесты внутри этого контракта.
+    """
+    cfg = ["/* Назначение: цифры ТЗ одним местом для App и тестов.",
+           "   Входы: утверждённое дерево ТЗ. Выходы: #define для логики.",
+           "   Безопасное состояние: значения вне ТЗ здесь не появляются.",
+           "   Почему: модель не переписывает нормы и не округляет их молча. */",
+           "#ifndef CONFIG_H", "#define CONFIG_H", ""]
+    for key, rec in state.get("params", {}).items():
+        cfg.append("/* CALC %s = %s %s; %s */" % (
+            key, _fmt_num(rec["value"]), rec["unit"], rec["question"]))
+        cfg.append("#define %s (%s)" % (key.upper(), _fmt_num(rec["value"])))
+    params = state.get("params", {})
+    if "pwm_freq_min_hz" in params and "pwm_freq_max_hz" in params:
+        fmin = float(params["pwm_freq_min_hz"]["value"])
+        fmax = float(params["pwm_freq_max_hz"]["value"])
+        if fmin > 0 and fmax > 0:
+            cfg.append("/* CALC pwm_period_max_s = 1 / %s = %g с */" % (_fmt_num(fmin), 1.0 / fmin))
+            cfg.append("/* CALC pwm_period_min_s = 1 / %s = %g с */" % (_fmt_num(fmax), 1.0 / fmax))
+    cfg += ["", "#endif", ""]
+
+    bricks = [bid for bid, rec in state.get("bricks", {}).items()
+              if rec.get("approved") is not None]
+    board = ["/* Назначение: контракт платы без драйвера конкретного МК.",
+             "   Входы: команды App. Выходы: valid-признаки и безопасные значения.",
+             "   Безопасное состояние: выходы запрещены, недостоверный вход не разрешает RUN.",
+             "   Почему: пины и регистры пишет человек по мануалу платы, не модель. */",
+             "#ifndef BOARD_API_H", "#define BOARD_API_H", "",
+             "#include <stdbool.h>", "#include <stddef.h>", "#include <stdint.h>", "",
+             "#define BOARD_PIN_UNASSIGNED (-1)"]
+    pins = []
+    for bid in bricks:
+        pins += BRICKS[bid].get("pins", [])
+    for pin in sorted(set(pins)):
+        board.append("#define %s BOARD_PIN_UNASSIGNED" % pin)
+    board += ["",
+              "/* Назначение: привести плату в безопасное состояние до App. */",
+              "void board_init_safe(void);",
+              "/* Назначение: запретить все выходы при аварии/reset. */",
+              "void board_outputs_safe(void);",
+              "/* Выход: true только при достоверном питании; почему: без питания RUN запрещён. */",
+              "bool board_power_good(void);"]
+    if "pwm_output" in bricks:
+        board += ["/* Входы: частота Гц, скважность %, enable. Выход: false при неназначенной плате. */",
+                  "bool board_pwm_apply(uint32_t frequency_hz, uint8_t duty_percent, bool enable);"]
+    if "digital_input" in bricks:
+        board += ["/* Выход: уровень через указатель; возврат false означает недостоверный вход. */",
+                  "bool board_digital_input_read(bool *level);"]
+    if "watchdog_safety" in bricks:
+        board += ["/* Назначение: кормить watchdog только из живого главного цикла после проверок. */",
+                  "void board_watchdog_kick(void);"]
+    if "hmi" in bricks:
+        board += ["/* Входы: код состояния и авария. Почему: авария видна без меню. */",
+                  "void board_hmi_show(uint8_t state_code, bool fault);"]
+    if "storage" in bricks:
+        board += ["/* Входы: буфер и длина. Выход: false при отсутствии/битости хранилища. */",
+                  "bool board_storage_read(uint8_t *data, size_t length);",
+                  "bool board_storage_write(const uint8_t *data, size_t length);"]
+    if "adc_sensor" in bricks:
+        board += ["/* Выход: сырое значение через указатель; false означает недостоверный датчик. */",
+                  "bool board_adc_read(uint8_t channel, int32_t *value);"]
+    if "encoder" in bricks:
+        board += ["/* Выход: счёт через указатель; false означает потерю достоверности счёта. */",
+                  "bool board_encoder_read(int32_t *count);"]
+    for bid in bricks:
+        if bid in ("relay_output", "motor_output", "heater_output"):
+            board += ["/* Входы: enable и значение; безопасное состояние enable=false. */",
+                      "bool board_%s_apply(bool enable, int32_t value);" % bid]
+        if bid in ("uart", "can", "i2c_spi", "radio_link"):
+            board += ["/* Входы: буфер и длина; выход false при тайм-ауте/недостоверной связи. */",
+                      "bool board_%s_transfer(const uint8_t *data, size_t length);" % bid]
+    board += ["", "#endif", ""]
+
+    stub = ["/* Назначение: безопасные заглушки платы для host-тестов.",
+            "   Входы: команды App. Выходы: false/безопасное состояние.",
+            "   Безопасное состояние: ничего не включается без настоящей платы.",
+            "   Почему: человек реализует функции по мануалу, модель пины не выдумывает. */",
+            '#include "board_api.h"', "",
+            "static bool board_safe_requested;",
+            "static uint32_t board_watchdog_kicks;",
+            "static uint8_t board_last_state_code;",
+            "/* Назначение: до App выходы уже безопасны. */",
+            "void board_init_safe(void) { board_outputs_safe(); }",
+            "/* Назначение: заглушка ничего не включает; настоящая плата запрещает драйверы. */",
+            "void board_outputs_safe(void) { board_safe_requested = true; }",
+            "/* Выход: false, потому что host-заглушка не доказывает питание. */",
+            "bool board_power_good(void) { return false; }"]
+    if "pwm_output" in bricks:
+        stub += ["/* Входы игнорируются заглушкой; выход false запрещает считать PWM включённым. */",
+                 "bool board_pwm_apply(uint32_t frequency_hz, uint8_t duty_percent, bool enable)",
+                 "{ (void)frequency_hz; (void)duty_percent; (void)enable; return false; }"]
+    if "digital_input" in bricks:
+        stub += ["/* Выход: false означает недостоверный вход, уровень не выдумывается. */",
+                 "bool board_digital_input_read(bool *level) { (void)level; return false; }"]
+    if "watchdog_safety" in bricks:
+        stub += ["/* Назначение: host-заглушка; на плате кормить только после проверок цикла. */",
+                 "void board_watchdog_kick(void) { board_watchdog_kicks++; }"]
+    if "hmi" in bricks:
+        stub += ["/* Входы игнорируются host-заглушкой; авария в App при этом не теряется. */",
+                 "void board_hmi_show(uint8_t state_code, bool fault) { board_last_state_code = fault ? 255u : state_code; }"]
+    if "storage" in bricks:
+        stub += ["/* Выход: false, битые/отсутствующие настройки не применяются. */",
+                 "bool board_storage_read(uint8_t *data, size_t length) { (void)data; (void)length; return false; }",
+                 "bool board_storage_write(const uint8_t *data, size_t length) { (void)data; (void)length; return false; }"]
+    if "adc_sensor" in bricks:
+        stub += ["/* Выход: false означает недостоверный датчик. */",
+                 "bool board_adc_read(uint8_t channel, int32_t *value) { (void)channel; (void)value; return false; }"]
+    if "encoder" in bricks:
+        stub += ["/* Выход: false означает недостоверный счёт. */",
+                 "bool board_encoder_read(int32_t *count) { (void)count; return false; }"]
+    for bid in bricks:
+        if bid in ("relay_output", "motor_output", "heater_output"):
+            stub += ["/* Выход: false, выход не считается включённым. */",
+                     "bool board_%s_apply(bool enable, int32_t value) { (void)enable; (void)value; return false; }" % bid]
+        if bid in ("uart", "can", "i2c_spi", "radio_link"):
+            stub += ["/* Выход: false при отсутствии настоящей связи. */",
+                     "bool board_%s_transfer(const uint8_t *data, size_t length) { (void)data; (void)length; return false; }" % bid]
+    stub.append("")
+    files = {"Config/config.h": "\n".join(cfg),
+             "Board/board_api.h": "\n".join(board),
+             "Board/board_stub.c": "\n".join(stub)}
+    if "state_machine" in bricks:
+        # Контракт состояний задаёт система. Живой прогон показал: если
+        # заголовок пишет слабая модель, она выдумывает command=0x01/0x02,
+        # теряет reset/confirm/now_ms, а исходник потом нельзя честно
+        # проверить. Модель заполняет переходы, интерфейс не изобретает.
+        files["App/state_machine.h"] = """/* Назначение: контракт конечного автомата приложения.
+   Входы: достоверность, питание, явные start/stop/confirm/reset, авария, время.
+   Выходы: текущее состояние и разрешение выхода.
+   Безопасное состояние: OFF/FAULT, output_enabled=false.
+   Почему: интерфейс задаёт система, модель не выдумывает коды команд. */
+#ifndef STATE_MACHINE_H
+#define STATE_MACHINE_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+typedef enum {
+    STATE_OFF = 0,
+    STATE_IDLE,
+    STATE_CONFIRM,
+    STATE_RUN,
+    STATE_FAULT
+} state_machine_state_t;
+
+typedef struct {
+    uint32_t now_ms;       /* системное время millis, переполнение допустимо */
+    bool valid;            /* все обязательные входы достоверны и свежи */
+    bool power_good;       /* питание в норме по плате */
+    bool command_valid;    /* команда свежая, а не старая/битая */
+    bool start_request;    /* явный запрос запуска */
+    bool stop_request;     /* явный запрос остановки */
+    bool confirm;          /* отдельное подтверждение запуска */
+    bool reset_request;    /* явный сброс аварии владельцем */
+    bool fault;            /* авария от защиты/диагностики */
+} state_machine_inputs_t;
+
+typedef struct {
+    state_machine_state_t state;
+    bool output_enabled;   /* true только в STATE_RUN при живых входах */
+} state_machine_outputs_t;
+
+/* Назначение: сброс автомата в STATE_OFF, выход запрещён. */
+void state_machine_init(void);
+
+/* Назначение: один шаг автомата по текущему состоянию и входам. */
+void state_machine_update(state_machine_inputs_t inputs,
+                          state_machine_outputs_t *outputs);
+
+/* Назначение: текущее состояние для App и host-тестов. */
+state_machine_state_t state_machine_get_state(void);
+
+#endif
+"""
+    if "pwm_output" in bricks:
+        files["App/pwm_output.h"] = """/* Назначение: контракт PWM-логики до платы.
+   Входы: частота, скважность, enable и valid. Выходы: применённая команда.
+   Безопасное состояние: enabled=false, скважность не считается включённой.
+   Почему: пределы и valid проверяет App, таймер и пины остаются платой. */
+#ifndef PWM_OUTPUT_H
+#define PWM_OUTPUT_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+typedef struct {
+    uint32_t frequency_hz; /* частота из ТЗ, Гц */
+    uint8_t duty_percent;  /* скважность 0..100 процентов */
+    bool enabled;          /* явное разрешение выхода */
+    bool valid;            /* команда свежая и достоверная */
+} pwm_output_command_t;
+
+/* Назначение: сброс PWM-логики в запрещённое состояние. */
+void pwm_output_init(void);
+/* Назначение: ограничить частоту краями PWM_FREQ_MIN_HZ/PWM_FREQ_MAX_HZ из Config. */
+uint32_t pwm_output_clamp_frequency(uint32_t frequency_hz);
+/* Назначение: ограничить скважность диапазоном 0..100 процентов. */
+uint8_t pwm_output_clamp_duty(uint8_t duty_percent);
+/* Назначение: проверить и применить команду; false при недостоверной/вне пределов/плата отказала. */
+bool pwm_output_apply(pwm_output_command_t command);
+/* Назначение: true только после успешного применения включённой команды платой. */
+bool pwm_output_is_enabled(void);
+
+#endif
+"""
+    if "diagnostics" in bricks:
+        files["App/diagnostics.h"] = """/* Назначение: контракт журнала диагностики.
+   Входы: код события и системное время. Выходы: счётчик, последнее событие, авария.
+   Безопасное состояние: код 0 означает отсутствие активной аварии.
+   Почему: App не лезет в static-журнал и не выдумывает API диагностики. */
+#ifndef DIAGNOSTICS_H
+#define DIAGNOSTICS_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#define DIAGNOSTICS_CODE_OK (0u)
+
+/* Назначение: очистить журнал и активную аварию. */
+void diagnostics_init(void);
+/* Назначение: записать событие; код 0 не считается аварией. */
+void diagnostics_record(uint16_t code, uint32_t now_ms);
+/* Назначение: общее число записанных событий после init/clear, без переполнения в ноль. */
+uint32_t diagnostics_count(void);
+/* Назначение: код последнего события или DIAGNOSTICS_CODE_OK. */
+uint16_t diagnostics_last_code(void);
+/* Назначение: время последнего события или 0 после init/clear. */
+uint32_t diagnostics_last_time_ms(void);
+/* Назначение: true, если последнее событие является аварией с ненулевым кодом. */
+bool diagnostics_has_fault(void);
+/* Назначение: явно очистить журнал после сброса аварии владельцем. */
+void diagnostics_clear(void);
+
+#endif
+"""
+    if "storage" in bricks:
+        files["App/storage.h"] = """/* Назначение: контракт хранения записи с CRC.
+   Входы: байты записи и ожидаемая CRC. Выходы: valid только после проверки.
+   Безопасное состояние: битая/отсутствующая запись не применяется.
+   Почему: формат настроек проекта не выдумывается, проверяется целостность. */
+#ifndef STORAGE_H
+#define STORAGE_H
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+/* Назначение: CRC-16/CCITT-FALSE, poly=0x1021, init=0xFFFF, без отражения. */
+uint16_t storage_crc16(const uint8_t *data, size_t length);
+/* Назначение: true только для непустой записи с совпадающей CRC. */
+bool storage_record_valid(const uint8_t *data, size_t length, uint16_t expected_crc);
+/* Назначение: сохранить непустую запись через плату; false при отказе платы. */
+bool storage_save(const uint8_t *data, size_t length);
+/* Назначение: прочитать запись через плату и применить только при совпадающей CRC. */
+bool storage_load(uint8_t *data, size_t length, uint16_t expected_crc);
+
+#endif
+"""
+    if "digital_input" in bricks:
+        files["App/digital_input.h"] = """/* Назначение: контракт дискретного входа с антидребезгом.
+   Входы: сырой уровень, valid, время millis и время антидребезга.
+   Выходы: стабильный уровень, valid и признак изменения.
+   Безопасное состояние: недостоверный вход не меняет стабильный уровень.
+   Почему: дребезг и потеря входа не должны выглядеть командой владельца. */
+#ifndef DIGITAL_INPUT_H
+#define DIGITAL_INPUT_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+typedef struct {
+    bool valid;   /* вход достоверен в этом обновлении */
+    bool level;   /* последний стабильный уровень */
+    bool changed; /* стабильный уровень изменился именно сейчас */
+} digital_input_result_t;
+
+/* Назначение: задать начальный стабильный уровень до первого обновления. */
+void digital_input_init(bool initial_level);
+/* Назначение: один шаг антидребезга; кандидат должен держаться debounce_ms. */
+digital_input_result_t digital_input_update(bool raw_level, bool valid,
+                                            uint32_t now_ms,
+                                            uint32_t debounce_ms);
+
+#endif
+"""
+    if "state_machine" in bricks:
+        files["App/app.h"] = """/* Назначение: контракт интеграции приложения.
+   Входы: достоверность, питание, явные команды, авария и время.
+   Выходы: состояние и разрешение выхода; это не доказательство работы платы.
+   Безопасное состояние: OFF/FAULT, output_enabled=false.
+   Почему: App связывает кирпичи, но интерфейс задаёт система. */
+#ifndef APP_H
+#define APP_H
+
+#include <stdbool.h>
+#include <stdint.h>
+#include "state_machine.h"
+
+typedef struct {
+    uint32_t now_ms;
+    bool valid;
+    bool power_good;
+    bool command_valid;
+    bool start_request;
+    bool stop_request;
+    bool confirm;
+    bool reset_request;
+    bool fault;
+} app_inputs_t;
+
+typedef struct {
+    state_machine_state_t state;
+    bool output_enabled; /* разрешение логики, true только в STATE_RUN */
+    bool fault;          /* true в STATE_FAULT или при входной аварии */
+} app_outputs_t;
+
+/* Назначение: сброс приложения и кирпичей в безопасное состояние. */
+void app_init(void);
+/* Назначение: один шаг приложения по входам владельца и защиты. */
+app_outputs_t app_update(app_inputs_t inputs);
+/* Назначение: текущее состояние для HMI и host-тестов. */
+state_machine_state_t app_get_state(void);
+
+#endif
+"""
+    return files
+
+
+def model_file_plan(state):
+    bricks = [bid for bid, rec in state.get("bricks", {}).items()
+              if rec.get("approved") is not None]
+    bricks.sort(key=lambda bid: (bid != "state_machine", bid))
+    plan = []
+    for bid in bricks:
+        if bid not in CONTRACT_BRICKS:
+            plan.append({"path": "App/%s.h" % bid, "brick": bid, "kind": "header"})
+        plan.append({"path": "App/%s.c" % bid, "brick": bid, "kind": "source"})
+    if "state_machine" not in bricks:
+        plan.append({"path": "App/app.h", "brick": None, "kind": "app_header"})
+    plan.append({"path": "App/app.c", "brick": None, "kind": "app_source"})
+    plan.append({"path": "Tests/test_app.c", "brick": None, "kind": "tests"})
+    return plan
+
+
+def _strip_code_fence(text):
+    stripped = text.strip()
+    if stripped.startswith("```"):
+        lines = stripped.splitlines()
+        if lines and lines[0].startswith("```"):
+            lines = lines[1:]
+        if lines and lines[-1].strip() == "```":
+            lines = lines[:-1]
+        return "\n".join(lines).strip() + "\n"
+    return stripped + "\n"
+
+
+def ollama_generate(prompt, model, ctx, predict):
+    import json, urllib.request
+    data = json.dumps({"model": model, "prompt": prompt, "stream": True,
+                       "options": {"num_ctx": ctx, "num_predict": predict}}).encode()
+    req = urllib.request.Request("http://127.0.0.1:11434/api/generate", data=data,
+                                 headers={"Content-Type": "application/json"})
+    out = ""
+    meta = {"done_reason": None}
+    with urllib.request.urlopen(req, timeout=1800) as response:
+        for line in response:
+            if not line.strip():
+                continue
+            item = json.loads(line.decode())
+            chunk = item.get("response", "")
+            out += chunk
+            print(chunk, end="", flush=True)
+            if item.get("done"):
+                meta["done_reason"] = item.get("done_reason")
+                meta["eval_count"] = item.get("eval_count")
+                meta["prompt_eval_count"] = item.get("prompt_eval_count")
+    print()
+    return out, meta
+
+
+def _syntax_errors(path, code, known_files):
+    import shutil, subprocess, tempfile
+    compiler = shutil.which("gcc") or shutil.which("clang") or shutil.which("cc")
+    if not compiler:
+        return ["нет gcc/clang/cc для проверки файла"]
+    files = dict(known_files)
+    files[path] = code
+    with tempfile.TemporaryDirectory(prefix="mktree-one-") as tmp:
+        for rel, text in files.items():
+            full = os.path.join(tmp, rel)
+            os.makedirs(os.path.dirname(full), exist_ok=True)
+            with open(full, "w", encoding="utf-8") as f:
+                f.write(text)
+        includes = []
+        for section in ("App", "Config", "Board", "Tests"):
+            includes += ["-I", os.path.join(tmp, section)]
+        target = os.path.join(tmp, path)
+        cmd = [compiler, "-std=c11", "-Wall", "-Wextra",
+               "-Werror=implicit-function-declaration",
+               "-Werror=unused-variable", "-Werror=unused-but-set-variable",
+               "-fsyntax-only"] + includes
+        if path.endswith(".h"):
+            cmd += ["-x", "c", target]
+        else:
+            cmd += [target]
+        proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                              text=True, timeout=60)
+        if proc.returncode:
+            tail = "\n".join(proc.stdout.strip().splitlines()[-10:])
+            return ["синтаксис/типы файла не компилируются:\n" + tail]
+    return []
+
+
+def _behavior_test_source(path):
+    """Системный поведенческий тест одного файла, а не тест модели о себе."""
+    common = r'''
+#include <stdio.h>
+#include <string.h>
+static int failures;
+#define CHECK(cond, msg) do { if (!(cond)) { \
+    printf("FAIL %s\n", msg); failures++; } } while (0)
+'''
+    base = os.path.basename(path)
+    if base == "state_machine.c":
+        return common + r'''
+#include "state_machine.h"
+static state_machine_inputs_t good(void) {
+    state_machine_inputs_t in = {0};
+    in.valid = true; in.power_good = true; in.command_valid = true;
+    return in;
+}
+int main(void) {
+    state_machine_inputs_t in = good();
+    state_machine_outputs_t out = {STATE_FAULT, true};
+    state_machine_init();
+    CHECK(state_machine_get_state() == STATE_OFF, "init: ожидался OFF");
+    in.valid = false;
+    state_machine_update(in, &out);
+    CHECK(out.state == STATE_OFF && !out.output_enabled,
+          "OFF без valid: ожидались OFF и запрещённый выход");
+    in = good();
+    state_machine_update(in, &out);
+    CHECK(out.state == STATE_IDLE && !out.output_enabled,
+          "OFF с valid/power: ожидался IDLE без выхода");
+    in.start_request = true;
+    state_machine_update(in, &out);
+    CHECK(out.state == STATE_CONFIRM && !out.output_enabled,
+          "IDLE+start: ожидался CONFIRM, не RUN");
+    state_machine_update(in, &out);
+    CHECK(out.state == STATE_CONFIRM && !out.output_enabled,
+          "CONFIRM без confirm: ожидалось удержание CONFIRM");
+    in.confirm = true;
+    state_machine_update(in, &out);
+    CHECK(out.state == STATE_RUN && out.output_enabled,
+          "CONFIRM+confirm: ожидались RUN и разрешённый выход");
+    in.fault = true;
+    state_machine_update(in, &out);
+    CHECK(out.state == STATE_FAULT && !out.output_enabled,
+          "RUN+fault: ожидались FAULT и запрещённый выход");
+    in.fault = false; in.confirm = true; in.start_request = true;
+    state_machine_update(in, &out);
+    CHECK(out.state == STATE_FAULT && !out.output_enabled,
+          "FAULT без reset: ожидалось удержание FAULT");
+    in.reset_request = true;
+    state_machine_update(in, &out);
+    CHECK(out.state == STATE_OFF && !out.output_enabled,
+          "FAULT+reset: ожидался OFF, не RUN/IDLE");
+    return failures ? 1 : 0;
+}
+'''
+    if base == "pwm_output.c":
+        return common + r'''
+#include "config.h"
+#include "pwm_output.h"
+int main(void) {
+    pwm_output_command_t cmd = {PWM_FREQ_MIN_HZ, 50, true, true};
+    pwm_output_init();
+    CHECK(!pwm_output_is_enabled(), "init: PWM должен быть запрещён");
+    CHECK(pwm_output_clamp_frequency(0) == PWM_FREQ_MIN_HZ,
+          "частота ниже минимума: ожидался PWM_FREQ_MIN_HZ");
+    CHECK(pwm_output_clamp_frequency(PWM_FREQ_MAX_HZ + 1u) == PWM_FREQ_MAX_HZ,
+          "частота выше максимума: ожидался PWM_FREQ_MAX_HZ");
+    CHECK(pwm_output_clamp_duty(0) == 0, "скважность 0: ожидался 0");
+    CHECK(pwm_output_clamp_duty(100) == 100, "скважность 100: ожидался 100");
+    CHECK(pwm_output_clamp_duty(255) == 100,
+          "скважность выше 100: ожидалось ограничение 100");
+    cmd.valid = false;
+    CHECK(!pwm_output_apply(cmd) && !pwm_output_is_enabled(),
+          "недостоверная команда: ожидались отказ и запрещённый PWM");
+    cmd.valid = true; cmd.frequency_hz = PWM_FREQ_MAX_HZ + 1u;
+    CHECK(!pwm_output_apply(cmd) && !pwm_output_is_enabled(),
+          "частота вне ТЗ: ожидались отказ и запрещённый PWM");
+    cmd.frequency_hz = PWM_FREQ_MIN_HZ; cmd.duty_percent = 101;
+    CHECK(!pwm_output_apply(cmd) && !pwm_output_is_enabled(),
+          "скважность вне 0..100: ожидались отказ и запрещённый PWM");
+    cmd.duty_percent = 50; cmd.enabled = false;
+    CHECK(pwm_output_apply(cmd) && !pwm_output_is_enabled(),
+          "явное отключение: ожидались успех и запрещённый PWM");
+    return failures ? 1 : 0;
+}
+'''
+    if base == "diagnostics.c":
+        return common + r'''
+#include "diagnostics.h"
+int main(void) {
+    diagnostics_init();
+    CHECK(diagnostics_count() == 0 && !diagnostics_has_fault(),
+          "init: ожидались пустой журнал и нет аварии");
+    diagnostics_record(DIAGNOSTICS_CODE_OK, 10);
+    CHECK(diagnostics_count() == 1 && diagnostics_last_code() == 0 &&
+          diagnostics_last_time_ms() == 10 && !diagnostics_has_fault(),
+          "код 0: ожидалась запись без аварии");
+    diagnostics_record(42, 25);
+    CHECK(diagnostics_count() == 2 && diagnostics_last_code() == 42 &&
+          diagnostics_last_time_ms() == 25 && diagnostics_has_fault(),
+          "код 42: ожидались авария, код и время последнего события");
+    diagnostics_clear();
+    CHECK(diagnostics_count() == 0 && diagnostics_last_code() == 0 &&
+          diagnostics_last_time_ms() == 0 && !diagnostics_has_fault(),
+          "clear: ожидались пустой журнал и нет аварии");
+    return failures ? 1 : 0;
+}
+'''
+    if base == "storage.c":
+        return common + r'''
+#include "storage.h"
+int main(void) {
+    const uint8_t data[] = "123456789";
+    uint8_t buf[9] = {0};
+    uint16_t crc = storage_crc16(data, 9);
+    CHECK(crc == 0x29B1u, "CRC-16/CCITT-FALSE для 123456789: ожидалась 0x29B1");
+    CHECK(storage_record_valid(data, 9, crc),
+          "целая запись: ожидался valid");
+    CHECK(!storage_record_valid(data, 9, (uint16_t)(crc ^ 1u)),
+          "битая CRC: ожидался отказ");
+    CHECK(!storage_record_valid(NULL, 0, crc),
+          "пустая запись: ожидался отказ");
+    CHECK(!storage_save(NULL, 0), "сохранение пустой записи: ожидался отказ");
+    CHECK(!storage_load(buf, sizeof(buf), crc),
+          "host-плата без хранилища: ожидался отказ загрузки");
+    return failures ? 1 : 0;
+}
+'''
+    if base == "digital_input.c":
+        return common + r'''
+#include "digital_input.h"
+int main(void) {
+    digital_input_result_t r;
+    digital_input_init(false);
+    r = digital_input_update(true, true, 100, 20);
+    CHECK(r.valid && !r.level && !r.changed,
+          "первый фронт: дребезг не должен менять уровень сразу");
+    r = digital_input_update(false, true, 110, 20);
+    CHECK(r.valid && !r.level && !r.changed,
+          "возврат до debounce: уровень должен остаться прежним");
+    r = digital_input_update(true, true, 120, 20);
+    r = digital_input_update(true, true, 139, 20);
+    CHECK(r.valid && !r.level && !r.changed,
+          "кандидат короче debounce: уровень должен остаться прежним");
+    r = digital_input_update(true, true, 140, 20);
+    CHECK(r.valid && r.level && r.changed,
+          "кандидат выдержал debounce: ожидались новый уровень и changed");
+    r = digital_input_update(false, false, 200, 20);
+    CHECK(!r.valid && r.level && !r.changed,
+          "недостоверный вход: уровень не меняется, valid=false");
+    r = digital_input_update(false, true, 210, 0);
+    CHECK(r.valid && !r.level && r.changed,
+          "debounce=0: ожидалось немедленное изменение");
+    return failures ? 1 : 0;
+}
+'''
+    if base == "app.c":
+        return common + r'''
+#include "app.h"
+static app_inputs_t good(void) {
+    app_inputs_t in = {0};
+    in.valid = true; in.power_good = true; in.command_valid = true;
+    return in;
+}
+int main(void) {
+    app_inputs_t in = good();
+    app_outputs_t out;
+    app_init();
+    CHECK(app_get_state() == STATE_OFF, "app init: ожидался OFF");
+    in.valid = false;
+    out = app_update(in);
+    CHECK(out.state == STATE_OFF && !out.output_enabled,
+          "app без valid: ожидались OFF и запрещённый выход");
+    in = good();
+    out = app_update(in);
+    CHECK(out.state == STATE_IDLE && !out.output_enabled,
+          "app с valid/power: ожидался IDLE без выхода");
+    in.start_request = true;
+    out = app_update(in);
+    CHECK(out.state == STATE_CONFIRM && !out.output_enabled,
+          "app start: ожидался CONFIRM, не RUN");
+    in.confirm = true;
+    out = app_update(in);
+    CHECK(out.state == STATE_RUN && out.output_enabled && !out.fault,
+          "app confirm: ожидались RUN, разрешённый выход и нет аварии");
+    in.fault = true;
+    out = app_update(in);
+    CHECK(out.state == STATE_FAULT && !out.output_enabled && out.fault,
+          "app fault: ожидались FAULT, запрещённый выход и fault=true");
+    in.fault = false;
+    out = app_update(in);
+    CHECK(out.state == STATE_FAULT && !out.output_enabled,
+          "app FAULT без reset: ожидалось удержание FAULT");
+    in.reset_request = true;
+    out = app_update(in);
+    CHECK(out.state == STATE_OFF && !out.output_enabled,
+          "app reset: ожидался OFF, не RUN/IDLE");
+    return failures ? 1 : 0;
+}
+'''
+    return None
+
+
+def _behavior_errors(path, code, accepted):
+    """Скомпилировать файл с системным тестом поведения и запустить его."""
+    import shutil, subprocess, tempfile
+    source = _behavior_test_source(path)
+    if source is None:
+        return []
+    if os.path.basename(path) == "pwm_output.c":
+        config = accepted.get("Config/config.h", "")
+        if "PWM_FREQ_MIN_HZ" not in config or "PWM_FREQ_MAX_HZ" not in config:
+            return ["PWM: в Config нет PWM_FREQ_MIN_HZ/PWM_FREQ_MAX_HZ для поведенческого теста"]
+    compiler = shutil.which("gcc") or shutil.which("clang") or shutil.which("cc")
+    if not compiler:
+        return ["нет gcc/clang/cc для поведенческого теста файла"]
+    files = dict(accepted)
+    files[path] = code
+    sources = [path]
+    if "Board/board_stub.c" in files:
+        sources.append("Board/board_stub.c")
+    if os.path.basename(path) == "app.c":
+        for rel in sorted(files):
+            if rel.startswith("App/") and rel.endswith(".c") and rel != path:
+                sources.append(rel)
+    with tempfile.TemporaryDirectory(prefix="mktree-behavior-") as tmp:
+        for rel, text in files.items():
+            full = os.path.join(tmp, rel)
+            os.makedirs(os.path.dirname(full), exist_ok=True)
+            with open(full, "w", encoding="utf-8") as f:
+                f.write(text)
+        test_path = os.path.join(tmp, "Tests", "behavior_test.c")
+        os.makedirs(os.path.dirname(test_path), exist_ok=True)
+        with open(test_path, "w", encoding="utf-8") as f:
+            f.write(source)
+        includes = []
+        for section in ("App", "Config", "Board", "Tests"):
+            includes += ["-I", os.path.join(tmp, section)]
+        binary = os.path.join(tmp, "behavior_test")
+        cmd = [compiler, "-std=c11", "-Wall", "-Wextra",
+               "-Werror=implicit-function-declaration",
+               "-Werror=return-type"] + includes + \
+              [os.path.join(tmp, rel) for rel in sources] + [test_path, "-o", binary]
+        proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                              text=True, timeout=60)
+        if proc.returncode:
+            tail = "\n".join(proc.stdout.strip().splitlines()[-12:])
+            return ["поведенческий тест файла не компилируется:\n" + tail]
+        proc = subprocess.run([binary], stdout=subprocess.PIPE,
+                              stderr=subprocess.STDOUT, text=True, timeout=10)
+        if proc.returncode:
+            lines = [line for line in proc.stdout.strip().splitlines() if line.strip()]
+            return ["поведенческий тест файла упал: " + "; ".join(lines[-8:])]
+    return []
+
+
+def _candidate_errors(path, code, accepted, planned):
+    """Одна лестница проверки: форма, синтаксис, затем поведение."""
+    errors = modelcheck.file_errors(path, code, planned)
+    if errors:
+        return errors
+    errors = _syntax_errors(path, code, accepted)
+    if errors:
+        return errors
+    return _behavior_errors(path, code, accepted)
+
+
+
+def _header_signatures(code):
+    """Сжать принятый заголовок до типов и объявлений для малого пакета."""
+    import re
+    code = re.sub(r"/\*.*?\*/", " ", code, flags=re.S)
+    code = re.sub(r"//[^\n]*", " ", code)
+    lines = []
+    for line in code.splitlines():
+        stripped = line.strip()
+        if stripped.startswith(("#include", "typedef", "struct", "enum", "}")) or \
+                stripped.endswith(";") or stripped.endswith("{"):
+            lines.append(line.rstrip())
+    return "\n".join(lines)
+
+def _file_prompt(state, item, accepted, planned, errors=None, previous=None):
+    path = item["path"]
+    lines = ["КРИТИЧНО: напиши только один файл %s на C. Без markdown, без дерева файлов, без пересказа ТЗ." % path,
+             "Комментируй по-русски как получится: назначение файла/функции и опасные места важнее количества.",
+             "Не жертвуй рабочей логикой ради комментариев: сначала компилируемый код и поведение, потом пояснения.",
+             "Placeholder/TODO/«Добавьте»/пустые функции запрещены.",
+             "Не выдумывай пины, регистры, даташиты и функции платы вне Board/board_api.h.",
+             "Команда, авария, питание и valid приходят входами/параметрами, а не константой return 0/1.",
+             "FAULT никогда не переходит напрямую в RUN: только явный сброс в OFF/IDLE и новое подтверждение.",
+             "Watchdog не останавливать. Watchdog кормить только после проверок живого цикла.",
+             ""]
+    if errors:
+        lines.append("ПРЕДЫДУЩИЙ ВАРИАНТ ОТКЛОНЁН. Исправь только эти ошибки, файл перепиши целиком:")
+        lines += ["- " + e for e in errors]
+        lines.append("")
+    lines.append("Проект: %s" % state["title"])
+    lines.append("Решения стыков ТЗ: источник команды PWM=%s; автор diagnostics=%s" % (
+        choice_of(state, "pwm_command_source") or "не решено",
+        choice_of(state, "diagnostics_writer") or "не решено"))
+    lines.append("Цифры ТЗ уже в Config/config.h: " + ", ".join(
+        "%s=%s %s" % (k, _fmt_num(v["value"]), v["unit"])
+        for k, v in state.get("params", {}).items()))
+    if item["brick"]:
+        bid = item["brick"]
+        brick = BRICKS[bid]
+        variant = brick["variants"][state["bricks"][bid]["approved"]]
+        lines += ["Кирпич: %s (%s), утверждённый вариант: %s" % (bid, brick["title"], variant["name"]),
+                  "Входы/выходы кирпича: %s" % brick["io"],
+                  "Правило МК: %s" % brick["mcu_rule"],
+                  "Запрещено: %s" % brick["forbidden"],
+                  "Безопасное состояние: %s" % brick["safe"],
+                  "Тесты кирпича: %s" % "; ".join(brick["tests"])]
+    if item["kind"] == "header":
+        lines.append("Заголовок: include guard, типы и объявления; тел функций нет. API малый и проверяемый тестами.")
+    elif item["kind"] == "source":
+        own = path.rsplit("/", 1)[-1].replace(".c", ".h")
+        lines.append("Исходник: первая строка #include \"%s\"; затем config.h/board_api.h при необходимости; логика настоящая, пределы из Config." % own)
+        if item["brick"] == "state_machine":
+            lines += [
+                "Заголовок App/state_machine.h задала система: используй только state_machine_inputs_t/state_machine_outputs_t из него, коды command=0x01/0x02 не выдумывай.",
+                "Таблица переходов обязательна: OFF->IDLE только valid && power_good && command_valid && !fault; IDLE->CONFIRM только start_request при тех же условиях; CONFIRM->RUN только confirm при тех же условиях и без stop_request; CONFIRM без confirm или при stop_request -> IDLE; RUN при stop_request -> IDLE; RUN при fault || !valid || !power_good || !command_valid -> FAULT; FAULT->OFF только reset_request && valid && power_good && !fault; иначе FAULT держать.",
+                "IDLE напрямую в RUN запрещён. OFF сам в IDLE без valid/power_good запрещён. FAULT по таймеру, command или confirm не сбрасывать.",
+                "state_machine_update не вызывать рекурсивно из helper-функций. Board/HMI из state_machine.c не вызывать: это чистая логика, индикация в App.",
+                "output_enabled можно задать один раз в конце как outputs->output_enabled = (current_state == STATE_RUN); это считается заданием во всех ветках.",
+                "Нужны state_machine_init, state_machine_update, state_machine_get_state. Начальное состояние STATE_OFF.",
+            ]
+        elif item["brick"] == "pwm_output":
+            lines += [
+                "Заголовок App/pwm_output.h задала система: реализуй ровно pwm_output_init/clamp_frequency/clamp_duty/apply/is_enabled.",
+                "Частота ограничивается PWM_FREQ_MIN_HZ/PWM_FREQ_MAX_HZ из config.h, скважность 0..100. Недостоверная команда, частота вне ТЗ или скважность >100: выход запретить и вернуть false, молча не ограничивать команду apply.",
+                "enabled=false при valid=true: запретить выход и вернуть true. Включённая валидная команда идёт в board_pwm_apply; is_enabled=true только если плата вернула true.",
+            ]
+        elif item["brick"] == "diagnostics":
+            lines += [
+                "Заголовок App/diagnostics.h задала система: реализуй ровно init/record/count/last_code/last_time_ms/has_fault/clear.",
+                "Журнал static внутри diagnostics.c. Код 0 записывается, но аварией не считается. clear/init обнуляют счётчик, последний код и время.",
+            ]
+        elif item["brick"] == "storage":
+            lines += [
+                "Заголовок App/storage.h задала система: реализуй ровно storage_crc16/record_valid/save/load.",
+                "CRC-16/CCITT-FALSE: poly=0x1021, init=0xFFFF, без отражения, xorout=0. Для ASCII 123456789 результат 0x29B1.",
+                "NULL или length=0 всегда false. load сначала board_storage_read, затем CRC; битая запись не применяется.",
+            ]
+        elif item["brick"] == "digital_input":
+            lines += [
+                "Заголовок App/digital_input.h задала система: реализуй ровно digital_input_init/update.",
+                "Кандидат нового уровня должен держаться debounce_ms по now_ms с учётом переполнения uint32_t. Недостоверный вход: valid=false, стабильный уровень не менять, кандидата сбросить.",
+                "debounce_ms=0 означает немедленное принятие достоверного уровня. changed=true только в обновлении, где стабильный уровень реально изменился.",
+            ]
+    elif item["kind"] == "app_header":
+        lines.append("App API: состояния OFF/INIT/IDLE/RUN/FAULT, входная структура с power_good/confirm/reset/fault/now_ms, публичный getter состояния для тестов.")
+    elif item["kind"] == "app_source":
+        lines += [
+            "Заголовок App/app.h задала система: реализуй ровно app_init/app_update/app_get_state и используй state_machine.h, а не второй автомат.",
+            "App: старт OFF, IDLE только при valid/power_good/command_valid, RUN только через CONFIRM и confirm, авария режет выход, FAULT держится до reset_request в OFF.",
+            "output_enabled — разрешение логики только в STATE_RUN, а не доказательство, что плата применила выход. Принятые кирпичи вызывай по их системным заголовкам, API не выдумывай.",
+        ]
+    elif item["kind"] == "tests":
+        lines.append("Тесты: main и минимум 8 assert; края, недостоверный вход, авария, reset, запрещённый переход. Внутренний static не трогать.")
+    lines.append("Планируемые файлы: " + ", ".join(planned))
+    lines.append("Включай только уже принятые заголовки ниже, свой заголовок, config.h и board_api.h; будущие файлы не включай.")
+    lines.append("Include только именем файла: #include \"config.h\", не #include \"Config/config.h\".")
+    for rel in sorted(accepted):
+        if not rel.endswith(".h"):
+            continue
+        own_header = "App/%s.h" % item["brick"] if item["brick"] else None
+        if item["kind"] in ("header", "source") and rel not in (
+                "Config/config.h", "Board/board_api.h", own_header):
+            continue
+        shown = accepted[rel] if rel in ("Config/config.h", "Board/board_api.h", own_header)             else _header_signatures(accepted[rel])
+        lines += ["", "--- Уже принятый заголовок %s ---" % rel, shown.strip()]
+    if previous and errors:
+        lines += ["", "--- Отклонённый предыдущий файл, исправить по ошибкам выше ---", previous.strip()]
+    return "\n".join(lines)
+
+
+def cmd_run_model_files(directory, model="qwen2.5-coder:7b", predict=None, ctx=None,
+                        only=None, force=False, strong_model=None):
+    import hashlib, json
+    state = load_state(_state_path(directory))
+    ok, reasons = gate(state)
+    if not ok:
+        print("СТОП: ворота ТЗ закрыты, модель не зовётся")
+        for reason in reasons:
+            print("-", reason)
+        return 2
+    ctx = ctx or 4096
+    predict = predict or (1024 if ":3b" in model.lower() else 1536)
+    root = os.path.join(directory, "MODEL-FILES")
+    os.makedirs(root, exist_ok=True)
+    system_files = system_model_files(state)
+    for rel, text in system_files.items():
+        full = os.path.join(root, rel)
+        os.makedirs(os.path.dirname(full), exist_ok=True)
+        with open(full, "w", encoding="utf-8") as f:
+            f.write(text)
+    state_path = os.path.join(root, "state.json")
+    file_state = {}
+    if os.path.exists(state_path):
+        try:
+            file_state = json.load(open(state_path, encoding="utf-8"))
+        except (OSError, ValueError):
+            file_state = {}
+    plan = model_file_plan(state)
+    planned = sorted(system_files) + [item["path"] for item in plan]
+    accepted = dict(system_files)
+    for item in plan:
+        full = os.path.join(root, item["path"])
+        rec = file_state.get(item["path"], {})
+        if rec.get("status") == "accepted" and os.path.exists(full):
+            text = open(full, encoding="utf-8").read()
+            if hashlib.sha256(text.encode()).hexdigest() == rec.get("sha256"):
+                accepted[item["path"]] = text
+    # Ранее принятое перепроверяем текущими правилами: принятый по слабой
+    # проверке файл не становится фактом навсегда.
+    for item in plan:
+        path = item["path"]
+        if path not in accepted:
+            continue
+        code = modelcheck.normalize_code(path, accepted[path], planned)
+        known = dict(system_files)
+        known.update({p: accepted[p] for p in accepted if p != path})
+        errors = _candidate_errors(path, code, known, planned)
+        if errors:
+            print("Ранее принятый файл больше не проходит проверку: %s" % path)
+            for err in errors:
+                print("-", err)
+            backup = os.path.join(root, "rejected", path + ".invalidated")
+            os.makedirs(os.path.dirname(backup), exist_ok=True)
+            with open(backup, "w", encoding="utf-8") as f:
+                f.write(accepted[path])
+            del accepted[path]
+            file_state[path] = {"status": "invalidated", "errors": errors}
+            with open(state_path, "w", encoding="utf-8") as f:
+                json.dump(file_state, f, ensure_ascii=False, indent=2)
+        elif code != accepted[path]:
+            full = os.path.join(root, path)
+            with open(full, "w", encoding="utf-8") as f:
+                f.write(code)
+            accepted[path] = code
+            file_state[path]["sha256"] = hashlib.sha256(code.encode()).hexdigest()
+            with open(state_path, "w", encoding="utf-8") as f:
+                json.dump(file_state, f, ensure_ascii=False, indent=2)
+            print("Механически нормализован принятый файл: %s" % path)
+    for item in plan:
+        path = item["path"]
+        if only and path != only:
+            continue
+        if path in accepted and not force:
+            print("Уже принят, пропускаю: %s" % path)
+            continue
+        existing = os.path.join(root, path)
+        if os.path.exists(existing):
+            backup = os.path.join(root, "rejected", path + ".manual.bak")
+            os.makedirs(os.path.dirname(backup), exist_ok=True)
+            with open(existing, encoding="utf-8") as src, open(backup, "w", encoding="utf-8") as dst:
+                dst.write(src.read())
+            print("Существующий непринятый файл сохранён: MODEL-FILES/rejected/%s.manual.bak" % path)
+        if not force:
+            candidates = [os.path.join(root, "rejected", path + ".attempt2"),
+                          os.path.join(root, "rejected", path + ".attempt1"),
+                          os.path.join(root, path)]
+            for candidate in candidates:
+                if not os.path.exists(candidate):
+                    continue
+                code = _strip_code_fence(open(candidate, encoding="utf-8").read())
+                code = modelcheck.normalize_code(path, code, planned)
+                salvage_errors = _candidate_errors(
+                    path, code, accepted, sorted(accepted) + [path])
+                if not salvage_errors:
+                    full = os.path.join(root, path)
+                    os.makedirs(os.path.dirname(full), exist_ok=True)
+                    with open(full, "w", encoding="utf-8") as f:
+                        f.write(code)
+                    accepted[path] = code
+                    file_state[path] = {
+                        "status": "accepted", "attempts": 0, "salvaged": candidate,
+                        "sha256": hashlib.sha256(code.encode()).hexdigest(),
+                        "model": model}
+                    with open(state_path, "w", encoding="utf-8") as f:
+                        json.dump(file_state, f, ensure_ascii=False, indent=2)
+                    print("ПРИНЯТ ранее отклонённый файл после перепроверки: %s" % path)
+                    break
+            if path in accepted:
+                continue
+        errors = None
+        previous = None
+        attempts = (1, 2, 3) if strong_model and strong_model != model else (1, 2)
+        for attempt in attempts:
+            attempt_model = strong_model if attempt == 3 else model
+            print("\n=== Файл %s, попытка %d, модель %s, ctx=%d, predict=%d ==="
+                  % (path, attempt, attempt_model, ctx, predict))
+            prompt = _file_prompt(state, item, accepted, planned, errors, previous)
+            print("Пакет файла: %d символов" % len(prompt))
+            try:
+                raw, meta = ollama_generate(prompt, attempt_model, ctx, predict)
+            except KeyboardInterrupt:
+                print("Остановлено владельцем. Принятые файлы сохранены, продолжить той же командой.")
+                return 130
+            except OSError as exc:
+                print("BLOCKED: Ollama недоступна (%s). Принятые файлы сохранены." % exc)
+                return 2
+            code = _strip_code_fence(raw)
+            code = modelcheck.normalize_code(path, code, planned)
+            errors = _candidate_errors(
+                path, code, accepted, sorted(accepted) + [path])
+            if meta.get("done_reason") == "length":
+                errors.append("ответ обрезан лимитом токенов")
+            if not errors:
+                full = os.path.join(root, path)
+                os.makedirs(os.path.dirname(full), exist_ok=True)
+                with open(full, "w", encoding="utf-8") as f:
+                    f.write(code)
+                accepted[path] = code
+                file_state[path] = {
+                    "status": "accepted", "attempts": attempt,
+                    "sha256": hashlib.sha256(code.encode()).hexdigest(),
+                    "model": model, "done_reason": meta.get("done_reason")}
+                with open(state_path, "w", encoding="utf-8") as f:
+                    json.dump(file_state, f, ensure_ascii=False, indent=2)
+                print("ПРИНЯТ файл: %s" % path)
+                break
+            rejected = os.path.join(root, "rejected", path + ".attempt%d" % attempt)
+            os.makedirs(os.path.dirname(rejected), exist_ok=True)
+            with open(rejected, "w", encoding="utf-8") as f:
+                f.write(code)
+            print("ОТКЛОНЁН файл %s:" % path)
+            for err in errors:
+                print("-", err)
+            previous = code
+            if attempt == attempts[-1]:
+                file_state[path] = {"status": "blocked", "attempts": attempt,
+                                    "errors": errors, "model": attempt_model}
+                with open(state_path, "w", encoding="utf-8") as f:
+                    json.dump(file_state, f, ensure_ascii=False, indent=2)
+                repair = ["# BLOCKED: %s" % path, "",
+                          "Модель не закрыла файл за %d попытки. Дальше по зависимостям не идём." % attempt,
+                          "Отклонённые варианты: rejected/%s.attemptN" % path, ""]
+                repair += ["- " + e for e in errors]
+                with open(os.path.join(root, "REPAIR-PACKET.md"), "w", encoding="utf-8") as f:
+                    f.write("\n".join(repair) + "\n")
+                print("BLOCKED: %s. Пакет: MODEL-FILES/REPAIR-PACKET.md" % path)
+                return 2
+    if only:
+        print("Один файл обработан: %s" % only)
+        return 0
+    return cmd_validate_model_files(directory)
+
+
+def cmd_validate_model_files(directory):
+    root = os.path.join(directory, "MODEL-FILES")
+    files = {}
+    for base, dirs, names in os.walk(root):
+        if "rejected" in dirs:
+            dirs.remove("rejected")
+        for name in names:
+            if name.endswith((".c", ".h")):
+                full = os.path.join(base, name)
+                rel = os.path.relpath(full, root)
+                files[rel] = open(full, encoding="utf-8").read()
+    state = load_state(_state_path(directory))
+    text = "\n".join(path + "\n" + code for path, code in files.items())
+    errs = modelcheck.semantic_errors(text, files, state)
+    errs += modelcheck.compile_errors(files)
+    unique = []
+    for err in errs:
+        if err not in unique:
+            unique.append(err)
+    if unique:
+        print("ВАЛИДАТОР ФАЙЛОВ: ОТКЛОНИТЬ")
+        for err in unique:
+            print("-", err)
+        return 2
+    print("ВАЛИДАТОР ФАЙЛОВ: host-проект принят, компиляция и тесты прошли; железо не проверено")
+    return 0
+
+
+def main(argv=None):
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if not argv or argv[0] in ("-h", "--help", "help"):
+        print(__doc__)
+        return 0
+    cmd = argv[0]
+    if cmd == "version":
+        print(VERSION)
+        print("Кирпичей в каталоге: %d, узлов дерева: %d" % (len(BRICKS), len(NODES)))
+        return 0
+    if cmd == "bricks":
+        if len(argv) > 1:
+            if argv[1] not in BRICKS:
+                print("Нет кирпича %s. Список: python3 main.py bricks" % argv[1])
+                return 1
+            print(card_text(argv[1], deep=True))
+        else:
+            for bid in sorted(BRICKS):
+                print("%-24s %s" % (bid, BRICKS[bid]["title"]))
+        return 0
+    if cmd == "init" and len(argv) >= 3:
+        return cmd_init(argv[1], " ".join(argv[2:]))
+    if cmd == "tz" and len(argv) >= 2:
+        answers = None
+        if "--answers" in argv:
+            answers = argv[argv.index("--answers") + 1]
+        return cmd_tz(argv[1], answers)
+    if cmd == "migrate" and len(argv) >= 2:
+        return cmd_migrate(argv[1])
+    if cmd == "status" and len(argv) >= 2:
+        state = load_state(_state_path(argv[1]))
+        print(cmd_status_text(state, argv[1]))
+        return 0 if gate(state)[0] else 2
+    if cmd == "run-model" and len(argv) >= 2:
+        model = "qwen2.5-coder:14b"
+        predict = None
+        ctx = None
+        args = argv[2:]
+        index = 0
+        while index < len(args):
+            if args[index] == "--predict" and index + 1 < len(args):
+                predict = int(args[index + 1])
+                index += 2
+            elif args[index] == "--ctx" and index + 1 < len(args):
+                ctx = int(args[index + 1])
+                index += 2
+            else:
+                model = args[index]
+                index += 1
+        return cmd_run_model(argv[1], model, predict=predict, ctx=ctx)
+    if cmd == "validate-model" and len(argv) >= 2:
+        return cmd_validate_model(argv[1])
+    if cmd == "run-model-files" and len(argv) >= 2:
+        model = "qwen2.5-coder:7b"
+        predict = None
+        ctx = None
+        only = None
+        force = False
+        strong_model = None
+        args = argv[2:]
+        index = 0
+        while index < len(args):
+            if args[index] == "--predict" and index + 1 < len(args):
+                predict = int(args[index + 1]); index += 2
+            elif args[index] == "--ctx" and index + 1 < len(args):
+                ctx = int(args[index + 1]); index += 2
+            elif args[index] == "--only" and index + 1 < len(args):
+                only = args[index + 1]; index += 2
+            elif args[index] == "--force":
+                force = True; index += 1
+            elif args[index] == "--strong-model" and index + 1 < len(args):
+                strong_model = args[index + 1]; index += 2
+            else:
+                model = args[index]; index += 1
+        return cmd_run_model_files(argv[1], model, predict=predict, ctx=ctx,
+                                   only=only, force=force,
+                                   strong_model=strong_model)
+    if cmd == "validate-model-files" and len(argv) >= 2:
+        return cmd_validate_model_files(argv[1])
+    if cmd == "render" and len(argv) >= 2:
+        state = load_state(_state_path(argv[1]))
+        write_project(state, argv[1])
+        print(cmd_status_text(state, argv[1]))
+        return 0
+    print(__doc__)
+    return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

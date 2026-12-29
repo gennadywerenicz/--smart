@@ -1,0 +1,42 @@
+{
+  "state_machine": {
+    "approved_variant": "Таблица состояний и переходов",
+    "rejected": []
+  },
+  "logger": {
+    "approved_variant": "Кольцевой журнал в хранении",
+    "rejected": []
+  },
+  "can": {
+    "approved_variant": "Только приём заданных ID",
+    "rejected": []
+  },
+  "protection_interlock": {
+    "approved_variant": "Программная защита быстрым каналом",
+    "rejected": []
+  },
+  "power_input": {
+    "approved_variant": "Линейный стабилизатор логики",
+    "rejected": []
+  },
+  "watchdog_safety": {
+    "approved_variant": "Внутренний watchdog МК",
+    "rejected": []
+  },
+  "diagnostics": {
+    "approved_variant": "Код причины + счётчик в памяти",
+    "rejected": []
+  },
+  "uart": {
+    "approved_variant": "Текстовый протокол с CRC",
+    "rejected": []
+  },
+  "hmi": {
+    "approved_variant": "Кнопка + LED состояния/аварии",
+    "rejected": []
+  },
+  "storage": {
+    "approved_variant": "Внутренняя flash с двумя копиями и CRC",
+    "rejected": []
+  }
+}

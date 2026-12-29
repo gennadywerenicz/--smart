@@ -1,0 +1,707 @@
+# -*- coding: utf-8 -*-
+import os
+import sys
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+import main
+
+
+class ModelValidatorTest(unittest.TestCase):
+    def test_3b_python_wrong_calc_rejected(self):
+        text = """
+App Config Board Tests
+CALC pwm_freq_min_hz = 1 Гц = 1000000 Hz
+```python
+class App:
+    def __init__(self):
+        self.state = 'RUN'
+```
+Host-Tests словами, без кода.
+"""
+        errors = main.model_errors(text, {"done_reason": "length"})
+        joined = "\n".join(errors)
+        self.assertIn("Python вместо C", joined)
+        self.assertIn("CALC частоты врёт", joined)
+        self.assertIn("начальное состояние RUN", joined)
+        self.assertIn("обрезан лимитом", joined)
+        self.assertIn("host-тесты не кодом", joined)
+
+    def test_c_skeleton_shape_accepted(self):
+        text = """
+### Config/config.h
+```c
+/* Назначение: пределы PWM. Входы: ТЗ. Выходы: define.
+   Безопасное состояние: выход запрещён вне пределов. Почему: нормы одним местом.
+   CALC pwm_freq_min_hz = 1 Гц = 1 Hz */
+#ifndef CONFIG_H
+#define CONFIG_H
+/* Нижний край частоты из ТЗ. */
+#define PWM_FREQ_MIN_HZ (1)
+/* Верхний край частоты из ТЗ. */
+#define PWM_FREQ_MAX_HZ (200000)
+/* Скважность выше 100% не имеет смысла и запрещена. */
+#define PWM_DUTY_MAX_PERCENT (100)
+#endif
+```
+### Board/board_api.h
+```c
+/* Назначение: контракт платы. Входы: частота и скважность. Выходы: valid.
+   Безопасное состояние: false. Почему: драйвер пишет человек по мануалу. */
+#ifndef BOARD_API_H
+#define BOARD_API_H
+#include <stdbool.h>
+#include <stdint.h>
+/* Пин не назначен до настоящей платы. */
+#define BOARD_PIN_PWM BOARD_PIN_UNASSIGNED
+/* Выход false означает, что PWM не включён. */
+bool board_pwm_apply(uint32_t frequency_hz, uint8_t duty_percent, bool enable);
+#endif
+```
+### Board/board_stub.c
+```c
+/* Назначение: безопасная заглушка. Входы: команда PWM. Выходы: false.
+   Безопасное состояние: выход не включён. Почему: платы в host-тесте нет. */
+#include "board_api.h"
+/* Заглушка честно возвращает false, а не изображает работу платы. */
+bool board_pwm_apply(uint32_t frequency_hz, uint8_t duty_percent, bool enable) {
+    /* Параметры намеренно не используются: настоящей платы в host-тесте нет. */
+    (void)frequency_hz; (void)duty_percent; (void)enable;
+    return false;
+}
+```
+### App/pwm_output.h
+```c
+/* Назначение: ограничение PWM. Входы: частота и скважность. Выходы: безопасные значения.
+   Безопасное состояние: скважность 0 при запрете. Почему: края проверяются до платы. */
+#ifndef PWM_OUTPUT_H
+#define PWM_OUTPUT_H
+#include <stdint.h>
+/* Частота ограничивается краями Config. */
+uint32_t pwm_clamp_frequency(uint32_t frequency_hz);
+/* Скважность ограничивается диапазоном 0..100%. */
+uint8_t pwm_clamp_duty(uint8_t duty_percent);
+#endif
+```
+### App/pwm_output.c
+```c
+/* Назначение: ограничение PWM. Входы: запрос. Выходы: значение в пределах Config.
+   Безопасное состояние: минимум частоты и 0% при выходе за край. Почему: плата не получает мусор. */
+#include "pwm_output.h"
+#include "config.h"
+/* Частота ниже минимума поднимается до безопасного края ТЗ. */
+uint32_t pwm_clamp_frequency(uint32_t frequency_hz) {
+    if (frequency_hz < PWM_FREQ_MIN_HZ) return PWM_FREQ_MIN_HZ;
+    if (frequency_hz > PWM_FREQ_MAX_HZ) return PWM_FREQ_MAX_HZ;
+    return frequency_hz;
+}
+/* Скважность ограничивается сверху; 0% остаётся безопасным краем. */
+uint8_t pwm_clamp_duty(uint8_t duty_percent) {
+    if (duty_percent > PWM_DUTY_MAX_PERCENT) return PWM_DUTY_MAX_PERCENT;
+    return duty_percent;
+}
+```
+### Tests/test_app.c
+```c
+/* Назначение: host-тесты краёв. Входы: значения PWM. Выходы: assert.
+   Безопасное состояние: тест не включает железо. Почему: края ловятся до стенда. */
+#include <assert.h>
+#include "pwm_output.h"
+/* Края частоты проверяются до подключения платы. */
+int main(void) {
+    /* Ноль и превышение не должны уходить в плату как есть. */
+    assert(pwm_clamp_frequency(0) == 1);
+    assert(pwm_clamp_frequency(1) == 1);
+    assert(pwm_clamp_frequency(200000) == 200000);
+    assert(pwm_clamp_frequency(300000) == 200000);
+    assert(pwm_clamp_duty(0) == 0);
+    assert(pwm_clamp_duty(100) == 100);
+    assert(pwm_clamp_duty(255) == 100);
+    return 0;
+}
+```
+"""
+        self.assertEqual(main.model_errors(text, {"done_reason": "stop"}, compile_check=True), [])
+
+    def test_v24_shallow_skeleton_rejected(self):
+        text = """
+App/config.h Config/config.h Board/board.h Tests/test_app.c
+### Config/config.h
+```c
+// Конфигурационные параметры приложения
+#define PWM_FREQ_MIN_HZ 1
+#define PWM_FREQ_MAX_HZ 200000
+```
+### Board/board.h
+```c
+// Заглушки для платы
+#define BOARD_PIN_UNASSIGNED (-1)
+void start_watchdog(void);
+void stop_watchdog(void);
+```
+### App/state_machine.c
+```c
+#include "state_machine.h"
+static int current_state;
+void app_loop(void) {
+    switch (current_state) {
+        case FAULT:
+            // Обработка аварии
+            if (is_fault_resolved()) current_state = RUN;
+            break;
+    }
+}
+int command_received(void) { // Логика обработки команды
+    return 0;
+}
+int is_fault(void) { // Логика проверки аварии
+    return 0;
+}
+int is_fault_resolved(void) { // Логика проверки разрешения аварии
+    return 0;
+}
+void set_pwm_output(int duty) { // Логика установки скважности PWM
+    write_pwm_output(duty);
+}
+void log_error(int code) { // Логика записи ошибки
+    // Пример: сохранение ошибки в память
+}
+void set_hmi_state(int state, int fault) {
+    if (fault) { // Индикация аварии
+    } else { // Индикация нормального состояния
+    }
+}
+```
+### Tests/test_app.c
+```c
+#include <assert.h>
+#include "app.h"
+int main(void) { assert(current_state == 1); // Добавьте другие тесты
+    return 0; }
+```
+"""
+        joined = "\n".join(main.model_errors(text, {"done_reason": "stop"}))
+        self.assertIn("дубль файла/заголовка", joined)
+        self.assertIn("нет Board/board_stub.c", joined)
+        self.assertIn("команда/авария/питание константой", joined)
+        self.assertIn("FAULT напрямую в RUN", joined)
+        self.assertIn("остановка watchdog", joined)
+        self.assertIn("PWM без частоты", joined)
+        self.assertIn("нет расчётов CALC", joined)
+        self.assertIn("host-тестов мало", joined)
+
+    def test_system_files_and_file_plan(self):
+        state = {"title": "PWM", "params": {
+                    "pwm_freq_min_hz": {"value": 1, "unit": "Гц", "question": "Минимум"},
+                    "pwm_freq_max_hz": {"value": 200000, "unit": "Гц", "question": "Максимум"}},
+                 "bricks": {"pwm_output": {"approved": 0},
+                            "storage": {"approved": 0},
+                            "digital_input": {"approved": 0}}}
+        files = main.system_model_files(state)
+        self.assertIn("#define PWM_FREQ_MAX_HZ (200000)", files["Config/config.h"])
+        self.assertIn("CALC pwm_period_min_s", files["Config/config.h"])
+        self.assertIn("board_storage_read", files["Board/board_api.h"])
+        self.assertIn("board_digital_input_read", files["Board/board_stub.c"])
+        self.assertIn("pwm_output_apply", files["App/pwm_output.h"])
+        self.assertIn("storage_crc16", files["App/storage.h"])
+        self.assertIn("digital_input_update", files["App/digital_input.h"])
+        plan = [x["path"] for x in main.model_file_plan(state)]
+        self.assertEqual(plan[-2:], ["App/app.c", "Tests/test_app.c"])
+        self.assertIn("App/storage.c", plan)
+        self.assertNotIn("App/pwm_output.h", plan)
+        self.assertNotIn("App/storage.h", plan)
+        self.assertNotIn("App/digital_input.h", plan)
+
+    def test_run_model_files_repairs_one_file_and_resumes(self):
+        import json, tempfile
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root, "examples", "pwm-generator-auto", "state.json"),
+                  encoding="utf-8") as f:
+            state = json.load(f)
+        answers = iter([
+            "```c\nvoid bad(void) {}\n```",
+            """#include "pwm_output.h"
+#include "config.h"
+#include "board_api.h"
+static bool enabled_state;
+void pwm_output_init(void) { enabled_state = false; }
+uint32_t pwm_output_clamp_frequency(uint32_t frequency_hz) {
+    if (frequency_hz < PWM_FREQ_MIN_HZ) return PWM_FREQ_MIN_HZ;
+    if (frequency_hz > PWM_FREQ_MAX_HZ) return PWM_FREQ_MAX_HZ;
+    return frequency_hz;
+}
+uint8_t pwm_output_clamp_duty(uint8_t duty_percent) {
+    return duty_percent > 100 ? 100 : duty_percent;
+}
+bool pwm_output_apply(pwm_output_command_t command) {
+    if (!command.valid || command.frequency_hz < PWM_FREQ_MIN_HZ ||
+        command.frequency_hz > PWM_FREQ_MAX_HZ || command.duty_percent > 100) {
+        enabled_state = false;
+        return false;
+    }
+    if (!command.enabled) {
+        enabled_state = false;
+        return true;
+    }
+    enabled_state = board_pwm_apply(command.frequency_hz, command.duty_percent, true);
+    return enabled_state;
+}
+bool pwm_output_is_enabled(void) { return enabled_state; }
+"""])
+        old = main.ollama_generate
+        main.ollama_generate = lambda prompt, model, ctx, predict: (
+            next(answers), {"done_reason": "stop"})
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                with open(os.path.join(tmp, "state.json"), "w", encoding="utf-8") as f:
+                    json.dump(state, f, ensure_ascii=False)
+                rc = main.cmd_run_model_files(
+                    tmp, "qwen2.5-coder:7b", only="App/pwm_output.c")
+                self.assertEqual(rc, 0)
+                self.assertTrue(os.path.exists(os.path.join(
+                    tmp, "MODEL-FILES", "App", "pwm_output.c")))
+                self.assertTrue(os.path.exists(os.path.join(
+                    tmp, "MODEL-FILES", "rejected", "App", "pwm_output.c.attempt1")))
+        finally:
+            main.ollama_generate = old
+
+    def test_packet_echo_and_empty_app_rejected(self):
+        text = "Утверждённые кирпичи\n" + ("пересказ пакета\n" * 200) + """
+```c
+void app_init() {
+    // Инициализация
+}
+void app_loop() {
+}
+```
+"""
+        joined = "\n".join(main.model_errors(text, {"done_reason": "length"}))
+        self.assertIn("пересказала пакет", joined)
+        self.assertIn("пустые app_init/app_loop", joined)
+
+    def test_placeholder_skeleton_without_comments_rejected(self):
+        text = """
+App/state_machine.c Config/config.h Board/board.h Tests/test_state_machine.c
+#define BOARD_PIN_PWM BOARD_PIN_UNASSIGNED
+void enable_pwm(void) { // Enable PWM output
+}
+void disable_pwm(void) { // Disable PWM output
+}
+void init_hmi(void) { // Initialize HMI
+}
+void test_pwm(void) { assert(is_pwm_enabled()); // Placeholder
+}
+Everything is implemented.
+"""
+        joined = "\n".join(main.model_errors(text, {"done_reason": "stop"}))
+        self.assertIn("Placeholder", joined)
+        self.assertIn("пустых тел функций", joined)
+        self.assertIn("нет русских комментариев", joined)
+        self.assertIn("ложное заявление", joined)
+
+    def test_interrupted_run_rejected(self):
+        joined = "\n".join(main.model_errors("App/ Config/ Board/ Tests/",
+                                             {"done_reason": "interrupted"}))
+        self.assertIn("остановлен владельцем", joined)
+
+    def test_small_models_get_larger_answer_budget(self):
+        self.assertEqual(main.model_defaults("qwen2.5-coder:3b"), (6144, 2048))
+        self.assertEqual(main.model_defaults("qwen2.5-coder:7b"), (6144, 2048))
+        self.assertEqual(main.model_defaults("qwen2.5-coder:14b"), (4096, 1024))
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+class LiveV26RegressionTest(unittest.TestCase):
+    def test_diagnostics_missing_own_header_is_mechanically_fixed(self):
+        from mktree import modelcheck
+        code = '#include "config.h"\nbool diagnostics_is_fault_active(void) { return false; }\n'
+        fixed = modelcheck.normalize_code(
+            "App/diagnostics.c", code, ["App/diagnostics.h", "Config/config.h"])
+        self.assertIn('#include "diagnostics.h"', fixed)
+        self.assertIn('#include <stdbool.h>', fixed)
+        self.assertEqual(modelcheck.file_errors(
+            "App/diagnostics.c", fixed, ["App/diagnostics.h", "Config/config.h"]), [])
+
+    def test_state_machine_switch_by_command_and_auto_fault_rejected(self):
+        from mktree import modelcheck
+        code = """
+#include "state_machine.h"
+void state_machine_update(Inputs inputs, Outputs *outputs) {
+    switch (inputs.command) {
+        case STATE_FAULT:
+            outputs->current_state = STATE_IDLE;
+            outputs->output_enabled = false;
+            break;
+        default:
+            outputs->current_state = STATE_IDLE;
+            outputs->output_enabled = false;
+            break;
+    }
+}
+"""
+        joined = "\n".join(modelcheck.file_errors(
+            "App/state_machine.c", code, ["App/state_machine.h"]))
+        self.assertIn("switch по command", joined)
+        self.assertIn("FAULT напрямую в IDLE", joined)
+
+    def test_live_v27_recursive_state_machine_rejected_by_real_reasons(self):
+        from mktree import modelcheck
+        code = """
+#include "state_machine.h"
+static State current_state = STATE_OFF;
+static void set_state(State new_state) {
+    current_state = new_state;
+    Outputs outputs = {new_state, new_state == STATE_RUN};
+    board_hmi_show((uint8_t)new_state, new_state == STATE_FAULT);
+    state_machine_update((Inputs){0}, &outputs);
+}
+static void process_command(Inputs inputs) {
+    if (inputs.valid && inputs.command == 0x01 && current_state == STATE_IDLE) {
+        set_state(STATE_RUN);
+    }
+}
+void state_machine_update(Inputs inputs, Outputs *outputs) {
+    switch (current_state) {
+        case STATE_IDLE: process_command(inputs); break;
+        case STATE_RUN: process_command(inputs); break;
+        case STATE_CONFIRM: process_command(inputs); break;
+        case STATE_FAULT: process_command(inputs); break;
+        case STATE_OFF: set_state(STATE_IDLE); break;
+    }
+    outputs->current_state = current_state;
+    outputs->output_enabled = current_state == STATE_RUN;
+}
+"""
+        joined = "\n".join(modelcheck.file_errors(
+            "App/state_machine.c", code, ["App/state_machine.h"]))
+        self.assertIn("рекурсия", joined)
+        self.assertIn("выдуманные коды command", joined)
+        self.assertIn("OFF сам уходит в IDLE", joined)
+        self.assertIn("общий process_", joined)
+        self.assertNotIn("output_enabled задаётся не во всех", joined)
+
+    def test_system_state_contract_and_good_state_machine_accepted(self):
+        from mktree import modelcheck
+        state = {"title": "PWM", "params": {},
+                 "bricks": {"state_machine": {"approved": 0}}}
+        files = main.system_model_files(state)
+        self.assertIn("reset_request", files["App/state_machine.h"])
+        self.assertNotIn("App/state_machine.h",
+                         [x["path"] for x in main.model_file_plan(state)])
+        code = """
+#include "state_machine.h"
+static state_machine_state_t current_state = STATE_OFF;
+void state_machine_init(void) { current_state = STATE_OFF; }
+state_machine_state_t state_machine_get_state(void) { return current_state; }
+void state_machine_update(state_machine_inputs_t inputs,
+                          state_machine_outputs_t *outputs) {
+    bool ready = inputs.valid && inputs.power_good && inputs.command_valid && !inputs.fault;
+    switch (current_state) {
+        case STATE_OFF:
+            if (inputs.valid && inputs.power_good && inputs.command_valid && !inputs.fault)
+                current_state = STATE_IDLE;
+            break;
+        case STATE_IDLE:
+            if (inputs.fault || !inputs.valid || !inputs.power_good)
+                current_state = STATE_FAULT;
+            else if (ready && inputs.start_request && !inputs.stop_request)
+                current_state = STATE_CONFIRM;
+            break;
+        case STATE_CONFIRM:
+            if (inputs.fault || !inputs.valid || !inputs.power_good || !inputs.command_valid)
+                current_state = STATE_FAULT;
+            else if (inputs.stop_request || !inputs.start_request)
+                current_state = STATE_IDLE;
+            else if (inputs.confirm && inputs.valid && inputs.power_good &&
+                     inputs.command_valid && !inputs.fault)
+                current_state = STATE_RUN;
+            break;
+        case STATE_RUN:
+            if (inputs.fault || !inputs.valid || !inputs.power_good || !inputs.command_valid)
+                current_state = STATE_FAULT;
+            else if (inputs.stop_request)
+                current_state = STATE_IDLE;
+            break;
+        case STATE_FAULT:
+            if (inputs.reset_request && inputs.valid && inputs.power_good && !inputs.fault)
+                current_state = STATE_OFF;
+            break;
+    }
+    outputs->state = current_state;
+    outputs->output_enabled = (current_state == STATE_RUN);
+}
+"""
+        self.assertEqual(modelcheck.file_errors(
+            "App/state_machine.c", code, ["App/state_machine.h"]), [])
+
+
+class ContractsBehaviorTest(unittest.TestCase):
+    def _accepted(self):
+        state = {"title": "PWM",
+                 "params": {
+                     "pwm_freq_min_hz": {"value": 1, "unit": "Гц", "question": "Минимум"},
+                     "pwm_freq_max_hz": {"value": 200000, "unit": "Гц", "question": "Максимум"}},
+                 "bricks": {bid: {"approved": 0} for bid in (
+                     "state_machine", "pwm_output", "diagnostics", "storage",
+                     "digital_input")}}
+        return main.system_model_files(state)
+
+    def test_contract_headers_are_system_owned(self):
+        accepted = self._accepted()
+        for path in ("App/state_machine.h", "App/pwm_output.h",
+                     "App/diagnostics.h", "App/storage.h",
+                     "App/digital_input.h", "App/app.h"):
+            self.assertIn(path, accepted)
+        state = {"title": "PWM", "params": {},
+                 "bricks": {bid: {"approved": 0} for bid in (
+                     "state_machine", "pwm_output", "diagnostics", "storage",
+                     "digital_input")}}
+        plan = [x["path"] for x in main.model_file_plan(state)]
+        for path in ("App/state_machine.h", "App/pwm_output.h",
+                     "App/diagnostics.h", "App/storage.h",
+                     "App/digital_input.h", "App/app.h"):
+            self.assertNotIn(path, plan)
+
+    def test_behavior_rejects_wrong_pwm_semantics(self):
+        accepted = self._accepted()
+        code = """
+#include "pwm_output.h"
+static bool enabled_state;
+void pwm_output_init(void) { enabled_state = false; }
+uint32_t pwm_output_clamp_frequency(uint32_t frequency_hz) { return frequency_hz; }
+uint8_t pwm_output_clamp_duty(uint8_t duty_percent) { return duty_percent; }
+bool pwm_output_apply(pwm_output_command_t command) {
+    enabled_state = command.enabled;
+    return true;
+}
+bool pwm_output_is_enabled(void) { return enabled_state; }
+"""
+        errors = main._behavior_errors("App/pwm_output.c", code, accepted)
+        joined = "\n".join(errors)
+        self.assertIn("поведенческий тест файла упал", joined)
+        self.assertIn("частота ниже минимума", joined)
+        self.assertIn("недостоверная команда", joined)
+
+    def test_behavior_accepts_contract_implementations(self):
+        accepted = self._accepted()
+        cases = {
+            "App/pwm_output.c": """
+#include "pwm_output.h"
+#include "config.h"
+#include "board_api.h"
+static bool enabled_state;
+void pwm_output_init(void) { enabled_state = false; }
+uint32_t pwm_output_clamp_frequency(uint32_t frequency_hz) {
+    if (frequency_hz < PWM_FREQ_MIN_HZ) return PWM_FREQ_MIN_HZ;
+    if (frequency_hz > PWM_FREQ_MAX_HZ) return PWM_FREQ_MAX_HZ;
+    return frequency_hz;
+}
+uint8_t pwm_output_clamp_duty(uint8_t duty_percent) {
+    return duty_percent > 100 ? 100 : duty_percent;
+}
+bool pwm_output_apply(pwm_output_command_t command) {
+    if (!command.valid || command.frequency_hz < PWM_FREQ_MIN_HZ ||
+        command.frequency_hz > PWM_FREQ_MAX_HZ || command.duty_percent > 100) {
+        enabled_state = false; return false;
+    }
+    if (!command.enabled) { enabled_state = false; return true; }
+    enabled_state = board_pwm_apply(command.frequency_hz, command.duty_percent, true);
+    return enabled_state;
+}
+bool pwm_output_is_enabled(void) { return enabled_state; }
+""",
+            "App/diagnostics.c": """
+#include "diagnostics.h"
+static uint32_t count_state;
+static uint16_t last_code_state;
+static uint32_t last_time_state;
+void diagnostics_init(void) { diagnostics_clear(); }
+void diagnostics_record(uint16_t code, uint32_t now_ms) {
+    if (count_state != UINT32_MAX) count_state++;
+    last_code_state = code; last_time_state = now_ms;
+}
+uint32_t diagnostics_count(void) { return count_state; }
+uint16_t diagnostics_last_code(void) { return last_code_state; }
+uint32_t diagnostics_last_time_ms(void) { return last_time_state; }
+bool diagnostics_has_fault(void) { return last_code_state != DIAGNOSTICS_CODE_OK; }
+void diagnostics_clear(void) {
+    count_state = 0; last_code_state = DIAGNOSTICS_CODE_OK; last_time_state = 0;
+}
+""",
+            "App/storage.c": """
+#include "storage.h"
+#include "board_api.h"
+uint16_t storage_crc16(const uint8_t *data, size_t length) {
+    uint16_t crc = 0xFFFFu;
+    if (!data) return crc;
+    for (size_t i = 0; i < length; i++) {
+        crc ^= (uint16_t)data[i] << 8;
+        for (int bit = 0; bit < 8; bit++)
+            crc = (crc & 0x8000u) ? (uint16_t)((crc << 1) ^ 0x1021u)
+                                  : (uint16_t)(crc << 1);
+    }
+    return crc;
+}
+bool storage_record_valid(const uint8_t *data, size_t length, uint16_t expected_crc) {
+    return data && length > 0 && storage_crc16(data, length) == expected_crc;
+}
+bool storage_save(const uint8_t *data, size_t length) {
+    return data && length > 0 && board_storage_write(data, length);
+}
+bool storage_load(uint8_t *data, size_t length, uint16_t expected_crc) {
+    return data && length > 0 && board_storage_read(data, length) &&
+           storage_record_valid(data, length, expected_crc);
+}
+""",
+            "App/digital_input.c": """
+#include "digital_input.h"
+static bool stable_level;
+static bool candidate_active;
+static bool candidate_level;
+static uint32_t candidate_since_ms;
+void digital_input_init(bool initial_level) {
+    stable_level = initial_level; candidate_active = false;
+    candidate_level = initial_level; candidate_since_ms = 0;
+}
+digital_input_result_t digital_input_update(bool raw_level, bool valid,
+                                            uint32_t now_ms,
+                                            uint32_t debounce_ms) {
+    digital_input_result_t result = {valid, stable_level, false};
+    if (!valid) { candidate_active = false; return result; }
+    if (raw_level == stable_level) { candidate_active = false; return result; }
+    if (!candidate_active || candidate_level != raw_level) {
+        candidate_active = true; candidate_level = raw_level;
+        candidate_since_ms = now_ms;
+    }
+    if (debounce_ms == 0 || (uint32_t)(now_ms - candidate_since_ms) >= debounce_ms) {
+        stable_level = raw_level; candidate_active = false;
+        result.level = stable_level; result.changed = true;
+    }
+    return result;
+}
+""",
+        }
+        for path, code in cases.items():
+            self.assertEqual(main._behavior_errors(path, code, accepted), [], path)
+
+    def test_behavior_accepts_app_over_state_contract(self):
+        accepted = self._accepted()
+        accepted["App/state_machine.c"] = """
+#include "state_machine.h"
+static state_machine_state_t current_state = STATE_OFF;
+void state_machine_init(void) { current_state = STATE_OFF; }
+state_machine_state_t state_machine_get_state(void) { return current_state; }
+void state_machine_update(state_machine_inputs_t inputs,
+                          state_machine_outputs_t *outputs) {
+    bool ready = inputs.valid && inputs.power_good && inputs.command_valid && !inputs.fault;
+    switch (current_state) {
+        case STATE_OFF:
+            if (ready) current_state = STATE_IDLE;
+            break;
+        case STATE_IDLE:
+            if (!ready) current_state = STATE_FAULT;
+            else if (inputs.start_request && !inputs.stop_request)
+                current_state = STATE_CONFIRM;
+            break;
+        case STATE_CONFIRM:
+            if (!ready) current_state = STATE_FAULT;
+            else if (inputs.stop_request || !inputs.start_request)
+                current_state = STATE_IDLE;
+            else if (inputs.confirm) current_state = STATE_RUN;
+            break;
+        case STATE_RUN:
+            if (!ready) current_state = STATE_FAULT;
+            else if (inputs.stop_request) current_state = STATE_IDLE;
+            break;
+        case STATE_FAULT:
+            if (inputs.reset_request && inputs.valid && inputs.power_good && !inputs.fault)
+                current_state = STATE_OFF;
+            break;
+    }
+    outputs->state = current_state;
+    outputs->output_enabled = (current_state == STATE_RUN);
+}
+"""
+        app = """
+#include "app.h"
+void app_init(void) { state_machine_init(); }
+app_outputs_t app_update(app_inputs_t inputs) {
+    state_machine_inputs_t sm = {inputs.now_ms, inputs.valid, inputs.power_good,
+        inputs.command_valid, inputs.start_request, inputs.stop_request,
+        inputs.confirm, inputs.reset_request, inputs.fault};
+    state_machine_outputs_t out;
+    state_machine_update(sm, &out);
+    app_outputs_t result = {out.state, out.output_enabled,
+                            out.state == STATE_FAULT || inputs.fault};
+    return result;
+}
+state_machine_state_t app_get_state(void) { return state_machine_get_state(); }
+"""
+        self.assertEqual(main._behavior_errors("App/app.c", app, accepted), [])
+
+
+class BranchesEscalationTest(unittest.TestCase):
+    def test_tree_reaches_scope_foc_smps(self):
+        from mktree.tree import NODES
+        controlled = {c["id"]: c for c in NODES["controlled_object"]["choices"]}
+        measured = {c["id"]: c for c in NODES["measured"]["choices"]}
+        power = {c["id"]: c for c in NODES["power_source"]["choices"]}
+        self.assertIn("foc_motor", controlled["bldc_foc"]["bricks"])
+        self.assertIn("oscilloscope_capture", measured["waveform"]["bricks"])
+        self.assertIn("smps_power", power["smps"]["bricks"])
+
+    def test_strong_model_only_on_third_attempt(self):
+        import json, tempfile
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root, "examples", "pwm-generator-auto", "state.json"),
+                  encoding="utf-8") as f:
+            state = json.load(f)
+        good = """
+#include "pwm_output.h"
+#include "config.h"
+#include "board_api.h"
+static bool enabled_state;
+void pwm_output_init(void) { enabled_state = false; }
+uint32_t pwm_output_clamp_frequency(uint32_t frequency_hz) {
+    if (frequency_hz < PWM_FREQ_MIN_HZ) return PWM_FREQ_MIN_HZ;
+    if (frequency_hz > PWM_FREQ_MAX_HZ) return PWM_FREQ_MAX_HZ;
+    return frequency_hz;
+}
+uint8_t pwm_output_clamp_duty(uint8_t duty_percent) {
+    return duty_percent > 100 ? 100 : duty_percent;
+}
+bool pwm_output_apply(pwm_output_command_t command) {
+    if (!command.valid || command.frequency_hz < PWM_FREQ_MIN_HZ ||
+        command.frequency_hz > PWM_FREQ_MAX_HZ || command.duty_percent > 100) {
+        enabled_state = false; return false;
+    }
+    if (!command.enabled) { enabled_state = false; return true; }
+    enabled_state = board_pwm_apply(command.frequency_hz, command.duty_percent, true);
+    return enabled_state;
+}
+bool pwm_output_is_enabled(void) { return enabled_state; }
+"""
+        answers = iter(["void bad(void) {}", "void bad2(void) {}", good])
+        models = []
+        old = main.ollama_generate
+        def fake(prompt, model, ctx, predict):
+            models.append(model)
+            return next(answers), {"done_reason": "stop"}
+        main.ollama_generate = fake
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                with open(os.path.join(tmp, "state.json"), "w", encoding="utf-8") as f:
+                    json.dump(state, f, ensure_ascii=False)
+                rc = main.cmd_run_model_files(
+                    tmp, "qwen2.5-coder:7b", only="App/pwm_output.c",
+                    strong_model="qwen2.5-coder:32b")
+                self.assertEqual(rc, 0)
+                self.assertEqual(models, ["qwen2.5-coder:7b",
+                                          "qwen2.5-coder:7b",
+                                          "qwen2.5-coder:32b"])
+        finally:
+            main.ollama_generate = old

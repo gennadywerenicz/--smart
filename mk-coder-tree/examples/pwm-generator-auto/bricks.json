@@ -1,0 +1,46 @@
+{
+  "state_machine": {
+    "approved_variant": "Таблица состояний и переходов",
+    "rejected": []
+  },
+  "pwm_output": {
+    "approved_variant": "PWM с разрешением по периоду таймера",
+    "rejected": []
+  },
+  "protection_interlock": {
+    "approved_variant": "Программная защита быстрым каналом",
+    "rejected": []
+  },
+  "digital_input": {
+    "approved_variant": "Опрос по периоду управления",
+    "rejected": []
+  },
+  "power_input": {
+    "approved_variant": "Линейный стабилизатор логики",
+    "rejected": []
+  },
+  "watchdog_safety": {
+    "approved_variant": "Внутренний watchdog МК",
+    "rejected": []
+  },
+  "diagnostics": {
+    "approved_variant": "Код причины + счётчик в памяти",
+    "rejected": []
+  },
+  "hmi": {
+    "approved_variant": "Кнопка + LED состояния/аварии",
+    "rejected": []
+  },
+  "encoder": {
+    "approved_variant": "Аппаратный энкодер таймера",
+    "rejected": []
+  },
+  "i2c_spi": {
+    "approved_variant": "I2C с тайм-аутом и повтором ограниченно",
+    "rejected": []
+  },
+  "storage": {
+    "approved_variant": "Внутренняя flash с двумя копиями и CRC",
+    "rejected": []
+  }
+}

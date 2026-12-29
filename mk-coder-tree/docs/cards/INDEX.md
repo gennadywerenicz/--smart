@@ -1,0 +1,28 @@
+# Карточки кирпичей
+
+- [adc_sensor](adc_sensor.md) — Аналоговый датчик через ADC
+- [can](can.md) — CAN связь
+- [dac_output](dac_output.md) — Аналоговый выход DAC
+- [diagnostics](diagnostics.md) — Диагностика и журнал ошибок
+- [digital_input](digital_input.md) — Дискретный вход
+- [encoder](encoder.md) — Энкодер
+- [filter_tau](filter_tau.md) — Фильтр и ТАУ
+- [foc_motor](foc_motor.md) — FOC управление мотором
+- [heater_output](heater_output.md) — Управление нагревателем
+- [hmi](hmi.md) — Человек: кнопки/энкодер/дисплей/LED
+- [i2c_spi](i2c_spi.md) — I2C/SPI периферия
+- [logger](logger.md) — Логгер данных
+- [motor_output](motor_output.md) — Управление мотором
+- [oscilloscope_capture](oscilloscope_capture.md) — Осциллограф/захват сигнала
+- [power_input](power_input.md) — Питание и входная защита
+- [protection_interlock](protection_interlock.md) — Защита и блокировка
+- [pulse_capture](pulse_capture.md) — Захват импульсов таймером
+- [pwm_output](pwm_output.md) — PWM выход
+- [radio_link](radio_link.md) — Радиосвязь готовым модулем
+- [relay_output](relay_output.md) — Релейный/дискретный выход
+- [rtc_sleep](rtc_sleep.md) — Сон и пробуждение
+- [smps_power](smps_power.md) — Импульсный источник питания
+- [state_machine](state_machine.md) — Состояния и логика приложения
+- [storage](storage.md) — Хранение настроек/журнала
+- [uart](uart.md) — UART связь
+- [watchdog_safety](watchdog_safety.md) — Watchdog и безопасное отключение

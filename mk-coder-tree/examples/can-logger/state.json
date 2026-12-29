@@ -1,0 +1,6394 @@
+{
+  "version": "mk-coder-tree 1.6 v30-joint-decisions (2026-12-29)",
+  "title": "CAN-логгер",
+  "queue": [],
+  "path": [
+    {
+      "node": "purpose",
+      "choice": "logger",
+      "label": "Логгер/монитор: записывает сигналы и события"
+    },
+    {
+      "node": "log_source",
+      "choice": "can",
+      "label": "Кадры CAN"
+    },
+    {
+      "node": "log_time",
+      "choice": "periodic",
+      "label": "Периодически по периоду"
+    },
+    {
+      "node": "environment",
+      "choice": "auto",
+      "label": "Автомобиль"
+    },
+    {
+      "node": "power_source",
+      "choice": "dc12",
+      "label": "Бортсеть/блок 12 В"
+    },
+    {
+      "node": "safety",
+      "choice": "harmless",
+      "label": "Ничего серьёзного: сигнал/индикация"
+    },
+    {
+      "node": "timing",
+      "choice": "normal",
+      "label": "Обычный контур"
+    },
+    {
+      "node": "communication",
+      "choice": "uart",
+      "label": "UART: команды и/или телеметрия"
+    },
+    {
+      "node": "human",
+      "choice": "led_only",
+      "label": "Только LED индикация"
+    },
+    {
+      "node": "storage_need",
+      "choice": "data_log",
+      "label": "Данные/лог измерений"
+    },
+    {
+      "node": "update_need",
+      "choice": "programmer",
+      "label": "Только программатором на столе"
+    },
+    {
+      "node": "diagnostics_level",
+      "choice": "journal",
+      "label": "Журнал аварий в хранении"
+    },
+    {
+      "node": "pwm_command_source",
+      "choice": "not_applicable",
+      "label": "PWM в проекте нет"
+    },
+    {
+      "node": "diagnostics_writer",
+      "choice": "app",
+      "label": "Только App: авария, reset и смена состояния"
+    },
+    {
+      "node": "acceptance",
+      "choice": "host_bench",
+      "label": "Host-тесты + стенд с замерами"
+    }
+  ],
+  "bricks": {
+    "state_machine": {
+      "approved": 0,
+      "rejected": []
+    },
+    "logger": {
+      "approved": 0,
+      "rejected": []
+    },
+    "can": {
+      "approved": 0,
+      "rejected": []
+    },
+    "protection_interlock": {
+      "approved": 0,
+      "rejected": []
+    },
+    "power_input": {
+      "approved": 0,
+      "rejected": []
+    },
+    "watchdog_safety": {
+      "approved": 0,
+      "rejected": []
+    },
+    "diagnostics": {
+      "approved": 0,
+      "rejected": []
+    },
+    "uart": {
+      "approved": 0,
+      "rejected": []
+    },
+    "hmi": {
+      "approved": 0,
+      "rejected": []
+    },
+    "storage": {
+      "approved": 0,
+      "rejected": []
+    }
+  },
+  "params": {
+    "can_baud": {
+      "value": 500000,
+      "unit": "бод",
+      "question": "Скорость CAN?"
+    },
+    "can_ids": {
+      "value": 20,
+      "unit": "шт",
+      "question": "Сколько ID принимаем?"
+    },
+    "log_period_ms": {
+      "value": 100,
+      "unit": "мс",
+      "question": "Период записи?"
+    },
+    "log_days": {
+      "value": 30.0,
+      "unit": "сут",
+      "question": "Глубина журнала?"
+    },
+    "env_temp_min_c": {
+      "value": -20.0,
+      "unit": "°C",
+      "question": "Температура среды минимум?"
+    },
+    "env_temp_max_c": {
+      "value": 60.0,
+      "unit": "°C",
+      "question": "Температура среды максимум?"
+    },
+    "supply_min_v": {
+      "value": 9.0,
+      "unit": "В",
+      "question": "Питание минимум?"
+    },
+    "supply_max_v": {
+      "value": 16.0,
+      "unit": "В",
+      "question": "Питание максимум?"
+    },
+    "logic_current_ma": {
+      "value": 150.0,
+      "unit": "мА",
+      "question": "Ток логики максимум?"
+    },
+    "fault_time_ms": {
+      "value": 1000,
+      "unit": "мс",
+      "question": "Отключение аварии за?"
+    },
+    "control_period_ms": {
+      "value": 100,
+      "unit": "мс",
+      "question": "Период управления?"
+    },
+    "uart_baud": {
+      "value": 115200,
+      "unit": "бод",
+      "question": "Скорость UART?"
+    },
+    "link_timeout_ms": {
+      "value": 5000,
+      "unit": "мс",
+      "question": "Потеря связи дольше — безопасное состояние?"
+    },
+    "log_records": {
+      "value": 100000,
+      "unit": "шт",
+      "question": "Записей хранить?"
+    },
+    "accept_fault_ms": {
+      "value": 1000,
+      "unit": "мс",
+      "question": "Аварию на стенде доказать отключением за?"
+    }
+  },
+  "blockers": [],
+  "notes": [],
+  "history": [
+    {
+      "version": "mk-coder-tree 1.6 v30-joint-decisions (2026-12-29)",
+      "title": "CAN-логгер",
+      "queue": [
+        {
+          "type": "node",
+          "id": "purpose"
+        }
+      ],
+      "path": [],
+      "bricks": {},
+      "params": {},
+      "blockers": [],
+      "notes": [],
+      "history": [],
+      "done": false
+    },
+    {
+      "version": "mk-coder-tree 1.6 v30-joint-decisions (2026-12-29)",
+      "title": "CAN-логгер",
+      "queue": [
+        {
+          "type": "variant",
+          "brick": "state_machine",
+          "index": 0
+        },
+        {
+          "type": "variant",
+          "brick": "logger",
+          "index": 0
+        },
+        {
+          "type": "node",
+          "id": "log_source"
+        },
+        {
+          "type": "node",
+          "id": "log_time"
+        },
+        {
+          "type": "node",
+          "id": "environment"
+        },
+        {
+          "type": "node",
+          "id": "power_source"
+        },
+        {
+          "type": "node",
+          "id": "safety"
+        },
+        {
+          "type": "node",
+          "id": "timing"
+        },
+        {
+          "type": "node",
+          "id": "communication"
+        },
+        {
+          "type": "node",
+          "id": "human"
+        },
+        {
+          "type": "node",
+          "id": "storage_need"
+        },
+        {
+          "type": "node",
+          "id": "update_need"
+        },
+        {
+          "type": "node",
+          "id": "diagnostics_level"
+        },
+        {
+          "type": "node",
+          "id": "pwm_command_source"
+        },
+        {
+          "type": "node",
+          "id": "diagnostics_writer"
+        },
+        {
+          "type": "node",
+          "id": "acceptance"
+        }
+      ],
+      "path": [
+        {
+          "node": "purpose",
+          "choice": "logger",
+          "label": "Логгер/монитор: записывает сигналы и события"
+        }
+      ],
+      "bricks": {
+        "state_machine": {
+          "approved": null,
+          "rejected": []
+        },
+        "logger": {
+          "approved": null,
+          "rejected": []
+        }
+      },
+      "params": {},
+      "blockers": [],
+      "notes": [],
+      "history": [],
+      "done": false
+    },
+    {
+      "version": "mk-coder-tree 1.6 v30-joint-decisions (2026-12-29)",
+      "title": "CAN-логгер",
+      "queue": [
+        {
+          "type": "variant",
+          "brick": "logger",
+          "index": 0
+        },
+        {
+          "type": "node",
+          "id": "log_source"
+        },
+        {
+          "type": "node",
+          "id": "log_time"
+        },
+        {
+          "type": "node",
+          "id": "environment"
+        },
+        {
+          "type": "node",
+          "id": "power_source"
+        },
+        {
+          "type": "node",
+          "id": "safety"
+        },
+        {
+          "type": "node",
+          "id": "timing"
+        },
+        {
+          "type": "node",
+          "id": "communication"
+        },
+        {
+          "type": "node",
+          "id": "human"
+        },
+        {
+          "type": "node",
+          "id": "storage_need"
+        },
+        {
+          "type": "node",
+          "id": "update_need"
+        },
+        {
+          "type": "node",
+          "id": "diagnostics_level"
+        },
+        {
+          "type": "node",
+          "id": "pwm_command_source"
+        },
+        {
+          "type": "node",
+          "id": "diagnostics_writer"
+        },
+        {
+          "type": "node",
+          "id": "acceptance"
+        }
+      ],
+      "path": [
+        {
+          "node": "purpose",
+          "choice": "logger",
+          "label": "Логгер/монитор: записывает сигналы и события"
+        }
+      ],
+      "bricks": {
+        "state_machine": {
+          "approved": 0,
+          "rejected": []
+        },
+        "logger": {
+          "approved": null,
+          "rejected": []
+        }
+      },
+      "params": {},
+      "blockers": [],
+      "notes": [],
+      "history": [],
+      "done": false
+    },
+    {
+      "version": "mk-coder-tree 1.6 v30-joint-decisions (2026-12-29)",
+      "title": "CAN-логгер",
+      "queue": [
+        {
+          "type": "node",
+          "id": "log_source"
+        },
+        {
+          "type": "node",
+          "id": "log_time"
+        },
+        {
+          "type": "node",
+          "id": "environment"
+        },
+        {
+          "type": "node",
+          "id": "power_source"
+        },
+        {
+          "type": "node",
+          "id": "safety"
+        },
+        {
+          "type": "node",
+          "id": "timing"
+        },
+        {
+          "type": "node",
+          "id": "communication"
+        },
+        {
+          "type": "node",
+          "id": "human"
+        },
+        {
+          "type": "node",
+          "id": "storage_need"
+        },
+        {
+          "type": "node",
+          "id": "update_need"
+        },
+        {
+          "type": "node",
+          "id": "diagnostics_level"
+        },
+        {
+          "type": "node",
+          "id": "pwm_command_source"
+        },
+        {
+          "type": "node",
+          "id": "diagnostics_writer"
+        },
+        {
+          "type": "node",
+          "id": "acceptance"
+        }
+      ],
+      "path": [
+        {
+          "node": "purpose",
+          "choice": "logger",
+          "label": "Логгер/монитор: записывает сигналы и события"
+        }
+      ],
+      "bricks": {
+        "state_machine": {
+          "approved": 0,
+          "rejected": []
+        },
+        "logger": {
+          "approved": 0,
+          "rejected": []
+        }
+      },
+      "params": {},
+      "blockers": [],
+      "notes": [],
+      "history": [],
+      "done": false
+    },
+    {
+      "version": "mk-coder-tree 1.6 v30-joint-decisions (2026-12-29)",
+      "title": "CAN-логгер",
+      "queue": [
+        {
+          "type": "variant",
+          "brick": "can",
+          "index": 0
+        },
+        {
+          "type": "param",
+          "spec": {
+            "key": "can_baud",
+            "question": "Скорость CAN?",
+            "unit": "бод",
+            "min": 10000,
+            "max": 1000000,
+            "integer": true
+          },
+          "source": "log_source"
+        },
+        {
+          "type": "param",
+          "spec": {
+            "key": "can_ids",
+            "question": "Сколько ID принимаем?",
+            "unit": "шт",
+            "min": 1,
+            "max": 200,
+            "integer": true
+          },
+          "source": "log_source"
+        },
+        {
+          "type": "node",
+          "id": "log_time"
+        },
+        {
+          "type": "node",
+          "id": "environment"
+        },
+        {
+          "type": "node",
+          "id": "power_source"
+        },
+        {
+          "type": "node",
+          "id": "safety"
+        },
+        {
+          "type": "node",
+          "id": "timing"
+        },
+        {
+          "type": "node",
+          "id": "communication"
+        },
+        {
+          "type": "node",
+          "id": "human"
+        },
+        {
+          "type": "node",
+          "id": "storage_need"
+        },
+        {
+          "type": "node",
+          "id": "update_need"
+        },
+        {
+          "type": "node",
+          "id": "diagnostics_level"
+        },
+        {
+          "type": "node",
+          "id": "pwm_command_source"
+        },
+        {
+          "type": "node",
+          "id": "diagnostics_writer"
+        },
+        {
+          "type": "node",
+          "id": "acceptance"
+        }
+      ],
+      "path": [
+        {
+          "node": "purpose",
+          "choice": "logger",
+          "label": "Логгер/монитор: записывает сигналы и события"
+        },
+        {
+          "node": "log_source",
+          "choice": "can",
+          "label": "Кадры CAN"
+        }
+      ],
+      "bricks": {
+        "state_machine": {
+          "approved": 0,
+          "rejected": []
+        },
+        "logger": {
+          "approved": 0,
+          "rejected": []
+        },
+        "can": {
+          "approved": null,
+          "rejected": []
+        }
+      },
+      "params": {},
+      "blockers": [],
+      "notes": [],
+      "history": [],
+      "done": false
+    },
+    {
+      "version": "mk-coder-tree 1.6 v30-joint-decisions (2026-12-29)",
+      "title": "CAN-логгер",
+      "queue": [
+        {
+          "type": "param",
+          "spec": {
+            "key": "can_baud",
+            "question": "Скорость CAN?",
+            "unit": "бод",
+            "min": 10000,
+            "max": 1000000,
+            "integer": true
+          },
+          "source": "log_source"
+        },
+        {
+          "type": "param",
+          "spec": {
+            "key": "can_ids",
+            "question": "Сколько ID принимаем?",
+            "unit": "шт",
+            "min": 1,
+            "max": 200,
+            "integer": true
+          },
+          "source": "log_source"
+        },
+        {
+          "type": "node",
+          "id": "log_time"
+        },
+        {
+          "type": "node",
+          "id": "environment"
+        },
+        {
+          "type": "node",
+          "id": "power_source"
+        },
+        {
+          "type": "node",
+          "id": "safety"
+        },
+        {
+          "type": "node",
+          "id": "timing"
+        },
+        {
+          "type": "node",
+          "id": "communication"
+        },
+        {
+          "type": "node",
+          "id": "human"
+        },
+        {
+          "type": "node",
+          "id": "storage_need"
+        },
+        {
+          "type": "node",
+          "id": "update_need"
+        },
+        {
+          "type": "node",
+          "id": "diagnostics_level"
+        },
+        {
+          "type": "node",
+          "id": "pwm_command_source"
+        },
+        {
+          "type": "node",
+          "id": "diagnostics_writer"
+        },
+        {
+          "type": "node",
+          "id": "acceptance"
+        }
+      ],
+      "path": [
+        {
+          "node": "purpose",
+          "choice": "logger",
+          "label": "Логгер/монитор: записывает сигналы и события"
+        },
+        {
+          "node": "log_source",
+          "choice": "can",
+          "label": "Кадры CAN"
+        }
+      ],
+      "bricks": {
+        "state_machine": {
+          "approved": 0,
+          "rejected": []
+        },
+        "logger": {
+          "approved": 0,
+          "rejected": []
+        },
+        "can": {
+          "approved": 0,
+          "rejected": []
+        }
+      },
+      "params": {},
+      "blockers": [],
+      "notes": [],
+      "history": [],
+      "done": false
+    },
+    {
+      "version": "mk-coder-tree 1.6 v30-joint-decisions (2026-12-29)",
+      "title": "CAN-логгер",
+      "queue": [
+        {
+          "type": "param",
+          "spec": {
+            "key": "can_ids",
+            "question": "Сколько ID принимаем?",
+            "unit": "шт",
+            "min": 1,
+            "max": 200,
+            "integer": true
+          },
+          "source": "log_source"
+        },
+        {
+          "type": "node",
+          "id": "log_time"
+        },
+        {
+          "type": "node",
+          "id": "environment"
+        },
+        {
+          "type": "node",
+          "id": "power_source"
+        },
+        {
+          "type": "node",
+          "id": "safety"
+        },
+        {
+          "type": "node",
+          "id": "timing"
+        },
+        {
+          "type": "node",
+          "id": "communication"
+        },
+        {
+          "type": "node",
+          "id": "human"
+        },
+        {
+          "type": "node",
+          "id": "storage_need"
+        },
+        {
+          "type": "node",
+          "id": "update_need"
+        },
+        {
+          "type": "node",
+          "id": "diagnostics_level"
+        },
+        {
+          "type": "node",
+          "id": "pwm_command_source"
+        },
+        {
+          "type": "node",
+          "id": "diagnostics_writer"
+        },
+        {
+          "type": "node",
+          "id": "acceptance"
+        }
+      ],
+      "path": [
+        {
+          "node": "purpose",
+          "choice": "logger",
+          "label": "Логгер/монитор: записывает сигналы и события"
+        },
+        {
+          "node": "log_source",
+          "choice": "can",
+          "label": "Кадры CAN"
+        }
+      ],
+      "bricks": {
+        "state_machine": {
+          "approved": 0,
+          "rejected": []
+        },
+        "logger": {
+          "approved": 0,
+          "rejected": []
+        },
+        "can": {
+          "approved": 0,
+          "rejected": []
+        }
+      },
+      "params": {
+        "can_baud": {
+          "value": 500000,
+          "unit": "бод",
+          "question": "Скорость CAN?"
+        }
+      },
+      "blockers": [],
+      "notes": [],
+      "history": [],
+      "done": false
+    },
+    {
+      "version": "mk-coder-tree 1.6 v30-joint-decisions (2026-12-29)",
+      "title": "CAN-логгер",
+      "queue": [
+        {
+          "type": "node",
+          "id": "log_time"
+        },
+        {
+          "type": "node",
+          "id": "environment"
+        },
+        {
+          "type": "node",
+          "id": "power_source"
+        },
+        {
+          "type": "node",
+          "id": "safety"
+        },
+        {
+          "type": "node",
+          "id": "timing"
+        },
+        {
+          "type": "node",
+          "id": "communication"
+        },
+        {
+          "type": "node",
+          "id": "human"
+        },
+        {
+          "type": "node",
+          "id": "storage_need"
+        },
+        {
+          "type": "node",
+          "id": "update_need"
+        },
+        {
+          "type": "node",
+          "id": "diagnostics_level"
+        },
+        {
+          "type": "node",
+          "id": "pwm_command_source"
+        },
+        {
+          "type": "node",
+          "id": "diagnostics_writer"
+        },
+        {
+          "type": "node",
+          "id": "acceptance"
+        }
+      ],
+      "path": [
+        {
+          "node": "purpose",
+          "choice": "logger",
+          "label": "Логгер/монитор: записывает сигналы и события"
+        },
+        {
+          "node": "log_source",
+          "choice": "can",
+          "label": "Кадры CAN"
+        }
+      ],
+      "bricks": {
+        "state_machine": {
+          "approved": 0,
+          "rejected": []
+        },
+        "logger": {
+          "approved": 0,
+          "rejected": []
+        },
+        "can": {
+          "approved": 0,
+          "rejected": []
+        }
+      },
+      "params": {
+        "can_baud": {
+          "value": 500000,
+          "unit": "бод",
+          "question": "Скорость CAN?"
+        },
+        "can_ids": {
+          "value": 20,
+          "unit": "шт",
+          "question": "Сколько ID принимаем?"
+        }
+      },
+      "blockers": [],
+      "notes": [],
+      "history": [],
+      "done": false
+    },
+    {
+      "version": "mk-coder-tree 1.6 v30-joint-decisions (2026-12-29)",
+      "title": "CAN-логгер",
+      "queue": [
+        {
+          "type": "param",
+          "spec": {
+            "key": "log_period_ms",
+            "question": "Период записи?",
+            "unit": "мс",
+            "min": 1,
+            "max": 86400000,
+            "integer": true
+          },
+          "source": "log_time"
+        },
+        {
+          "type": "param",
+          "spec": {
+            "key": "log_days",
+            "question": "Глубина журнала?",
+            "unit": "сут",
+            "min": 0.01,
+            "max": 3650,
+            "integer": false
+          },
+          "source": "log_time"
+        },
+        {
+          "type": "node",
+          "id": "environment"
+        },
+        {
+          "type": "node",
+          "id": "power_source"
+        },
+        {
+          "type": "node",
+          "id": "safety"
+        },
+        {
+          "type": "node",
+          "id": "timing"
+        },
+        {
+          "type": "node",
+          "id": "communication"
+        },
+        {
+          "type": "node",
+          "id": "human"
+        },
+        {
+          "type": "node",
+          "id": "storage_need"
+        },
+        {
+          "type": "node",
+          "id": "update_need"
+        },
+        {
+          "type": "node",
+          "id": "diagnostics_level"
+        },
+        {
+          "type": "node",
+          "id": "pwm_command_source"
+        },
+        {
+          "type": "node",
+          "id": "diagnostics_writer"
+        },
+        {
+          "type": "node",
+          "id": "acceptance"
+        }
+      ],
+      "path": [
+        {
+          "node": "purpose",
+          "choice": "logger",
+          "label": "Логгер/монитор: записывает сигналы и события"
+        },
+        {
+          "node": "log_source",
+          "choice": "can",
+          "label": "Кадры CAN"
+        },
+        {
+          "node": "log_time",
+          "choice": "periodic",
+          "label": "Периодически по периоду"
+        }
+      ],
+      "bricks": {
+        "state_machine": {
+          "approved": 0,
+          "rejected": []
+        },
+        "logger": {
+          "approved": 0,
+          "rejected": []
+        },
+        "can": {
+          "approved": 0,
+          "rejected": []
+        }
+      },
+      "params": {
+        "can_baud": {
+          "value": 500000,
+          "unit": "бод",
+          "question": "Скорость CAN?"
+        },
+        "can_ids": {
+          "value": 20,
+          "unit": "шт",
+          "question": "Сколько ID принимаем?"
+        }
+      },
+      "blockers": [],
+      "notes": [],
+      "history": [],
+      "done": false
+    },
+    {
+      "version": "mk-coder-tree 1.6 v30-joint-decisions (2026-12-29)",
+      "title": "CAN-логгер",
+      "queue": [
+        {
+          "type": "param",
+          "spec": {
+            "key": "log_days",
+            "question": "Глубина журнала?",
+            "unit": "сут",
+            "min": 0.01,
+            "max": 3650,
+            "integer": false
+          },
+          "source": "log_time"
+        },
+        {
+          "type": "node",
+          "id": "environment"
+        },
+        {
+          "type": "node",
+          "id": "power_source"
+        },
+        {
+          "type": "node",
+          "id": "safety"
+        },
+        {
+          "type": "node",
+          "id": "timing"
+        },
+        {
+          "type": "node",
+          "id": "communication"
+        },
+        {
+          "type": "node",
+          "id": "human"
+        },
+        {
+          "type": "node",
+          "id": "storage_need"
+        },
+        {
+          "type": "node",
+          "id": "update_need"
+        },
+        {
+          "type": "node",
+          "id": "diagnostics_level"
+        },
+        {
+          "type": "node",
+          "id": "pwm_command_source"
+        },
+        {
+          "type": "node",
+          "id": "diagnostics_writer"
+        },
+        {
+          "type": "node",
+          "id": "acceptance"
+        }
+      ],
+      "path": [
+        {
+          "node": "purpose",
+          "choice": "logger",
+          "label": "Логгер/монитор: записывает сигналы и события"
+        },
+        {
+          "node": "log_source",
+          "choice": "can",
+          "label": "Кадры CAN"
+        },
+        {
+          "node": "log_time",
+          "choice": "periodic",
+          "label": "Периодически по периоду"
+        }
+      ],
+      "bricks": {
+        "state_machine": {
+          "approved": 0,
+          "rejected": []
+        },
+        "logger": {
+          "approved": 0,
+          "rejected": []
+        },
+        "can": {
+          "approved": 0,
+          "rejected": []
+        }
+      },
+      "params": {
+        "can_baud": {
+          "value": 500000,
+          "unit": "бод",
+          "question": "Скорость CAN?"
+        },
+        "can_ids": {
+          "value": 20,
+          "unit": "шт",
+          "question": "Сколько ID принимаем?"
+        },
+        "log_period_ms": {
+          "value": 100,
+          "unit": "мс",
+          "question": "Период записи?"
+        }
+      },
+      "blockers": [],
+      "notes": [],
+      "history": [],
+      "done": false
+    },
+    {
+      "version": "mk-coder-tree 1.6 v30-joint-decisions (2026-12-29)",
+      "title": "CAN-логгер",
+      "queue": [
+        {
+          "type": "node",
+          "id": "environment"
+        },
+        {
+          "type": "node",
+          "id": "power_source"
+        },
+        {
+          "type": "node",
+          "id": "safety"
+        },
+        {
+          "type": "node",
+          "id": "timing"
+        },
+        {
+          "type": "node",
+          "id": "communication"
+        },
+        {
+          "type": "node",
+          "id": "human"
+        },
+        {
+          "type": "node",
+          "id": "storage_need"
+        },
+        {
+          "type": "node",
+          "id": "update_need"
+        },
+        {
+          "type": "node",
+          "id": "diagnostics_level"
+        },
+        {
+          "type": "node",
+          "id": "pwm_command_source"
+        },
+        {
+          "type": "node",
+          "id": "diagnostics_writer"
+        },
+        {
+          "type": "node",
+          "id": "acceptance"
+        }
+      ],
+      "path": [
+        {
+          "node": "purpose",
+          "choice": "logger",
+          "label": "Логгер/монитор: записывает сигналы и события"
+        },
+        {
+          "node": "log_source",
+          "choice": "can",
+          "label": "Кадры CAN"
+        },
+        {
+          "node": "log_time",
+          "choice": "periodic",
+          "label": "Периодически по периоду"
+        }
+      ],
+      "bricks": {
+        "state_machine": {
+          "approved": 0,
+          "rejected": []
+        },
+        "logger": {
+          "approved": 0,
+          "rejected": []
+        },
+        "can": {
+          "approved": 0,
+          "rejected": []
+        }
+      },
+      "params": {
+        "can_baud": {
+          "value": 500000,
+          "unit": "бод",
+          "question": "Скорость CAN?"
+        },
+        "can_ids": {
+          "value": 20,
+          "unit": "шт",
+          "question": "Сколько ID принимаем?"
+        },
+        "log_period_ms": {
+          "value": 100,
+          "unit": "мс",
+          "question": "Период записи?"
+        },
+        "log_days": {
+          "value": 30.0,
+          "unit": "сут",
+          "question": "Глубина журнала?"
+        }
+      },
+      "blockers": [],
+      "notes": [],
+      "history": [],
+      "done": false
+    },
+    {
+      "version": "mk-coder-tree 1.6 v30-joint-decisions (2026-12-29)",
+      "title": "CAN-логгер",
+      "queue": [
+        {
+          "type": "variant",
+          "brick": "protection_interlock",
+          "index": 0
+        },
+        {
+          "type": "param",
+          "spec": {
+            "key": "env_temp_min_c",
+            "question": "Температура среды минимум?",
+            "unit": "°C",
+            "min": -60,
+            "max": 100,
+            "integer": false
+          },
+          "source": "environment"
+        },
+        {
+          "type": "param",
+          "spec": {
+            "key": "env_temp_max_c",
+            "question": "Температура среды максимум?",
+            "unit": "°C",
+            "min": -60,
+            "max": 150,
+            "integer": false
+          },
+          "source": "environment"
+        },
+        {
+          "type": "node",
+          "id": "power_source"
+        },
+        {
+          "type": "node",
+          "id": "safety"
+        },
+        {
+          "type": "node",
+          "id": "timing"
+        },
+        {
+          "type": "node",
+          "id": "communication"
+        },
+        {
+          "type": "node",
+          "id": "human"
+        },
+        {
+          "type": "node",
+          "id": "storage_need"
+        },
+        {
+          "type": "node",
+          "id": "update_need"
+        },
+        {
+          "type": "node",
+          "id": "diagnostics_level"
+        },
+        {
+          "type": "node",
+          "id": "pwm_command_source"
+        },
+        {
+          "type": "node",
+          "id": "diagnostics_writer"
+        },
+        {
+          "type": "node",
+          "id": "acceptance"
+        }
+      ],
+      "path": [
+        {
+          "node": "purpose",
+          "choice": "logger",
+          "label": "Логгер/монитор: записывает сигналы и события"
+        },
+        {
+          "node": "log_source",
+          "choice": "can",
+          "label": "Кадры CAN"
+        },
+        {
+          "node": "log_time",
+          "choice": "periodic",
+          "label": "Периодически по периоду"
+        },
+        {
+          "node": "environment",
+          "choice": "auto",
+          "label": "Автомобиль"
+        }
+      ],
+      "bricks": {
+        "state_machine": {
+          "approved": 0,
+          "rejected": []
+        },
+        "logger": {
+          "approved": 0,
+          "rejected": []
+        },
+        "can": {
+          "approved": 0,
+          "rejected": []
+        },
+        "protection_interlock": {
+          "approved": null,
+          "rejected": []
+        }
+      },
+      "params": {
+        "can_baud": {
+          "value": 500000,
+          "unit": "бод",
+          "question": "Скорость CAN?"
+        },
+        "can_ids": {
+          "value": 20,
+          "unit": "шт",
+          "question": "Сколько ID принимаем?"
+        },
+        "log_period_ms": {
+          "value": 100,
+          "unit": "мс",
+          "question": "Период записи?"
+        },
+        "log_days": {
+          "value": 30.0,
+          "unit": "сут",
+          "question": "Глубина журнала?"
+        }
+      },
+      "blockers": [],
+      "notes": [],
+      "history": [],
+      "done": false
+    },
+    {
+      "version": "mk-coder-tree 1.6 v30-joint-decisions (2026-12-29)",
+      "title": "CAN-логгер",
+      "queue": [
+        {
+          "type": "param",
+          "spec": {
+            "key": "env_temp_min_c",
+            "question": "Температура среды минимум?",
+            "unit": "°C",
+            "min": -60,
+            "max": 100,
+            "integer": false
+          },
+          "source": "environment"
+        },
+        {
+          "type": "param",
+          "spec": {
+            "key": "env_temp_max_c",
+            "question": "Температура среды максимум?",
+            "unit": "°C",
+            "min": -60,
+            "max": 150,
+            "integer": false
+          },
+          "source": "environment"
+        },
+        {
+          "type": "node",
+          "id": "power_source"
+        },
+        {
+          "type": "node",
+          "id": "safety"
+        },
+        {
+          "type": "node",
+          "id": "timing"
+        },
+        {
+          "type": "node",
+          "id": "communication"
+        },
+        {
+          "type": "node",
+          "id": "human"
+        },
+        {
+          "type": "node",
+          "id": "storage_need"
+        },
+        {
+          "type": "node",
+          "id": "update_need"
+        },
+        {
+          "type": "node",
+          "id": "diagnostics_level"
+        },
+        {
+          "type": "node",
+          "id": "pwm_command_source"
+        },
+        {
+          "type": "node",
+          "id": "diagnostics_writer"
+        },
+        {
+          "type": "node",
+          "id": "acceptance"
+        }
+      ],
+      "path": [
+        {
+          "node": "purpose",
+          "choice": "logger",
+          "label": "Логгер/монитор: записывает сигналы и события"
+        },
+        {
+          "node": "log_source",
+          "choice": "can",
+          "label": "Кадры CAN"
+        },
+        {
+          "node": "log_time",
+          "choice": "periodic",
+          "label": "Периодически по периоду"
+        },
+        {
+          "node": "environment",
+          "choice": "auto",
+          "label": "Автомобиль"
+        }
+      ],
+      "bricks": {
+        "state_machine": {
+          "approved": 0,
+          "rejected": []
+        },
+        "logger": {
+          "approved": 0,
+          "rejected": []
+        },
+        "can": {
+          "approved": 0,
+          "rejected": []
+        },
+        "protection_interlock": {
+          "approved": 0,
+          "rejected": []
+        }
+      },
+      "params": {
+        "can_baud": {
+          "value": 500000,
+          "unit": "бод",
+          "question": "Скорость CAN?"
+        },
+        "can_ids": {
+          "value": 20,
+          "unit": "шт",
+          "question": "Сколько ID принимаем?"
+        },
+        "log_period_ms": {
+          "value": 100,
+          "unit": "мс",
+          "question": "Период записи?"
+        },
+        "log_days": {
+          "value": 30.0,
+          "unit": "сут",
+          "question": "Глубина журнала?"
+        }
+      },
+      "blockers": [],
+      "notes": [],
+      "history": [],
+      "done": false
+    },
+    {
+      "version": "mk-coder-tree 1.6 v30-joint-decisions (2026-12-29)",
+      "title": "CAN-логгер",
+      "queue": [
+        {
+          "type": "param",
+          "spec": {
+            "key": "env_temp_max_c",
+            "question": "Температура среды максимум?",
+            "unit": "°C",
+            "min": -60,
+            "max": 150,
+            "integer": false
+          },
+          "source": "environment"
+        },
+        {
+          "type": "node",
+          "id": "power_source"
+        },
+        {
+          "type": "node",
+          "id": "safety"
+        },
+        {
+          "type": "node",
+          "id": "timing"
+        },
+        {
+          "type": "node",
+          "id": "communication"
+        },
+        {
+          "type": "node",
+          "id": "human"
+        },
+        {
+          "type": "node",
+          "id": "storage_need"
+        },
+        {
+          "type": "node",
+          "id": "update_need"
+        },
+        {
+          "type": "node",
+          "id": "diagnostics_level"
+        },
+        {
+          "type": "node",
+          "id": "pwm_command_source"
+        },
+        {
+          "type": "node",
+          "id": "diagnostics_writer"
+        },
+        {
+          "type": "node",
+          "id": "acceptance"
+        }
+      ],
+      "path": [
+        {
+          "node": "purpose",
+          "choice": "logger",
+          "label": "Логгер/монитор: записывает сигналы и события"
+        },
+        {
+          "node": "log_source",
+          "choice": "can",
+          "label": "Кадры CAN"
+        },
+        {
+          "node": "log_time",
+          "choice": "periodic",
+          "label": "Периодически по периоду"
+        },
+        {
+          "node": "environment",
+          "choice": "auto",
+          "label": "Автомобиль"
+        }
+      ],
+      "bricks": {
+        "state_machine": {
+          "approved": 0,
+          "rejected": []
+        },
+        "logger": {
+          "approved": 0,
+          "rejected": []
+        },
+        "can": {
+          "approved": 0,
+          "rejected": []
+        },
+        "protection_interlock": {
+          "approved": 0,
+          "rejected": []
+        }
+      },
+      "params": {
+        "can_baud": {
+          "value": 500000,
+          "unit": "бод",
+          "question": "Скорость CAN?"
+        },
+        "can_ids": {
+          "value": 20,
+          "unit": "шт",
+          "question": "Сколько ID принимаем?"
+        },
+        "log_period_ms": {
+          "value": 100,
+          "unit": "мс",
+          "question": "Период записи?"
+        },
+        "log_days": {
+          "value": 30.0,
+          "unit": "сут",
+          "question": "Глубина журнала?"
+        },
+        "env_temp_min_c": {
+          "value": -20.0,
+          "unit": "°C",
+          "question": "Температура среды минимум?"
+        }
+      },
+      "blockers": [],
+      "notes": [],
+      "history": [],
+      "done": false
+    },
+    {
+      "version": "mk-coder-tree 1.6 v30-joint-decisions (2026-12-29)",
+      "title": "CAN-логгер",
+      "queue": [
+        {
+          "type": "node",
+          "id": "power_source"
+        },
+        {
+          "type": "node",
+          "id": "safety"
+        },
+        {
+          "type": "node",
+          "id": "timing"
+        },
+        {
+          "type": "node",
+          "id": "communication"
+        },
+        {
+          "type": "node",
+          "id": "human"
+        },
+        {
+          "type": "node",
+          "id": "storage_need"
+        },
+        {
+          "type": "node",
+          "id": "update_need"
+        },
+        {
+          "type": "node",
+          "id": "diagnostics_level"
+        },
+        {
+          "type": "node",
+          "id": "pwm_command_source"
+        },
+        {
+          "type": "node",
+          "id": "diagnostics_writer"
+        },
+        {
+          "type": "node",
+          "id": "acceptance"
+        }
+      ],
+      "path": [
+        {
+          "node": "purpose",
+          "choice": "logger",
+          "label": "Логгер/монитор: записывает сигналы и события"
+        },
+        {
+          "node": "log_source",
+          "choice": "can",
+          "label": "Кадры CAN"
+        },
+        {
+          "node": "log_time",
+          "choice": "periodic",
+          "label": "Периодически по периоду"
+        },
+        {
+          "node": "environment",
+          "choice": "auto",
+          "label": "Автомобиль"
+        }
+      ],
+      "bricks": {
+        "state_machine": {
+          "approved": 0,
+          "rejected": []
+        },
+        "logger": {
+          "approved": 0,
+          "rejected": []
+        },
+        "can": {
+          "approved": 0,
+          "rejected": []
+        },
+        "protection_interlock": {
+          "approved": 0,
+          "rejected": []
+        }
+      },
+      "params": {
+        "can_baud": {
+          "value": 500000,
+          "unit": "бод",
+          "question": "Скорость CAN?"
+        },
+        "can_ids": {
+          "value": 20,
+          "unit": "шт",
+          "question": "Сколько ID принимаем?"
+        },
+        "log_period_ms": {
+          "value": 100,
+          "unit": "мс",
+          "question": "Период записи?"
+        },
+        "log_days": {
+          "value": 30.0,
+          "unit": "сут",
+          "question": "Глубина журнала?"
+        },
+        "env_temp_min_c": {
+          "value": -20.0,
+          "unit": "°C",
+          "question": "Температура среды минимум?"
+        },
+        "env_temp_max_c": {
+          "value": 60.0,
+          "unit": "°C",
+          "question": "Температура среды максимум?"
+        }
+      },
+      "blockers": [],
+      "notes": [],
+      "history": [],
+      "done": false
+    },
+    {
+      "version": "mk-coder-tree 1.6 v30-joint-decisions (2026-12-29)",
+      "title": "CAN-логгер",
+      "queue": [
+        {
+          "type": "variant",
+          "brick": "power_input",
+          "index": 0
+        },
+        {
+          "type": "param",
+          "spec": {
+            "key": "supply_min_v",
+            "question": "Питание минимум?",
+            "unit": "В",
+            "min": 1,
+            "max": 60,
+            "integer": false
+          },
+          "source": "power_source"
+        },
+        {
+          "type": "param",
+          "spec": {
+            "key": "supply_max_v",
+            "question": "Питание максимум?",
+            "unit": "В",
+            "min": 1,
+            "max": 60,
+            "integer": false
+          },
+          "source": "power_source"
+        },
+        {
+          "type": "param",
+          "spec": {
+            "key": "logic_current_ma",
+            "question": "Ток логики максимум?",
+            "unit": "мА",
+            "min": 1,
+            "max": 5000,
+            "integer": false
+          },
+          "source": "power_source"
+        },
+        {
+          "type": "node",
+          "id": "safety"
+        },
+        {
+          "type": "node",
+          "id": "timing"
+        },
+        {
+          "type": "node",
+          "id": "communication"
+        },
+        {
+          "type": "node",
+          "id": "human"
+        },
+        {
+          "type": "node",
+          "id": "storage_need"
+        },
+        {
+          "type": "node",
+          "id": "update_need"
+        },
+        {
+          "type": "node",
+          "id": "diagnostics_level"
+        },
+        {
+          "type": "node",
+          "id": "pwm_command_source"
+        },
+        {
+          "type": "node",
+          "id": "diagnostics_writer"
+        },
+        {
+          "type": "node",
+          "id": "acceptance"
+        }
+      ],
+      "path": [
+        {
+          "node": "purpose",
+          "choice": "logger",
+          "label": "Логгер/монитор: записывает сигналы и события"
+        },
+        {
+          "node": "log_source",
+          "choice": "can",
+          "label": "Кадры CAN"
+        },
+        {
+          "node": "log_time",
+          "choice": "periodic",
+          "label": "Периодически по периоду"
+        },
+        {
+          "node": "environment",
+          "choice": "auto",
+          "label": "Автомобиль"
+        },
+        {
+          "node": "power_source",
+          "choice": "dc12",
+          "label": "Бортсеть/блок 12 В"
+        }
+      ],
+      "bricks": {
+        "state_machine": {
+          "approved": 0,
+          "rejected": []
+        },
+        "logger": {
+          "approved": 0,
+          "rejected": []
+        },
+        "can": {
+          "approved": 0,
+          "rejected": []
+        },
+        "protection_interlock": {
+          "approved": 0,
+          "rejected": []
+        },
+        "power_input": {
+          "approved": null,
+          "rejected": []
+        }
+      },
+      "params": {
+        "can_baud": {
+          "value": 500000,
+          "unit": "бод",
+          "question": "Скорость CAN?"
+        },
+        "can_ids": {
+          "value": 20,
+          "unit": "шт",
+          "question": "Сколько ID принимаем?"
+        },
+        "log_period_ms": {
+          "value": 100,
+          "unit": "мс",
+          "question": "Период записи?"
+        },
+        "log_days": {
+          "value": 30.0,
+          "unit": "сут",
+          "question": "Глубина журнала?"
+        },
+        "env_temp_min_c": {
+          "value": -20.0,
+          "unit": "°C",
+          "question": "Температура среды минимум?"
+        },
+        "env_temp_max_c": {
+          "value": 60.0,
+          "unit": "°C",
+          "question": "Температура среды максимум?"
+        }
+      },
+      "blockers": [],
+      "notes": [],
+      "history": [],
+      "done": false
+    },
+    {
+      "version": "mk-coder-tree 1.6 v30-joint-decisions (2026-12-29)",
+      "title": "CAN-логгер",
+      "queue": [
+        {
+          "type": "param",
+          "spec": {
+            "key": "supply_min_v",
+            "question": "Питание минимум?",
+            "unit": "В",
+            "min": 1,
+            "max": 60,
+            "integer": false
+          },
+          "source": "power_source"
+        },
+        {
+          "type": "param",
+          "spec": {
+            "key": "supply_max_v",
+            "question": "Питание максимум?",
+            "unit": "В",
+            "min": 1,
+            "max": 60,
+            "integer": false
+          },
+          "source": "power_source"
+        },
+        {
+          "type": "param",
+          "spec": {
+            "key": "logic_current_ma",
+            "question": "Ток логики максимум?",
+            "unit": "мА",
+            "min": 1,
+            "max": 5000,
+            "integer": false
+          },
+          "source": "power_source"
+        },
+        {
+          "type": "node",
+          "id": "safety"
+        },
+        {
+          "type": "node",
+          "id": "timing"
+        },
+        {
+          "type": "node",
+          "id": "communication"
+        },
+        {
+          "type": "node",
+          "id": "human"
+        },
+        {
+          "type": "node",
+          "id": "storage_need"
+        },
+        {
+          "type": "node",
+          "id": "update_need"
+        },
+        {
+          "type": "node",
+          "id": "diagnostics_level"
+        },
+        {
+          "type": "node",
+          "id": "pwm_command_source"
+        },
+        {
+          "type": "node",
+          "id": "diagnostics_writer"
+        },
+        {
+          "type": "node",
+          "id": "acceptance"
+        }
+      ],
+      "path": [
+        {
+          "node": "purpose",
+          "choice": "logger",
+          "label": "Логгер/монитор: записывает сигналы и события"
+        },
+        {
+          "node": "log_source",
+          "choice": "can",
+          "label": "Кадры CAN"
+        },
+        {
+          "node": "log_time",
+          "choice": "periodic",
+          "label": "Периодически по периоду"
+        },
+        {
+          "node": "environment",
+          "choice": "auto",
+          "label": "Автомобиль"
+        },
+        {
+          "node": "power_source",
+          "choice": "dc12",
+          "label": "Бортсеть/блок 12 В"
+        }
+      ],
+      "bricks": {
+        "state_machine": {
+          "approved": 0,
+          "rejected": []
+        },
+        "logger": {
+          "approved": 0,
+          "rejected": []
+        },
+        "can": {
+          "approved": 0,
+          "rejected": []
+        },
+        "protection_interlock": {
+          "approved": 0,
+          "rejected": []
+        },
+        "power_input": {
+          "approved": 0,
+          "rejected": []
+        }
+      },
+      "params": {
+        "can_baud": {
+          "value": 500000,
+          "unit": "бод",
+          "question": "Скорость CAN?"
+        },
+        "can_ids": {
+          "value": 20,
+          "unit": "шт",
+          "question": "Сколько ID принимаем?"
+        },
+        "log_period_ms": {
+          "value": 100,
+          "unit": "мс",
+          "question": "Период записи?"
+        },
+        "log_days": {
+          "value": 30.0,
+          "unit": "сут",
+          "question": "Глубина журнала?"
+        },
+        "env_temp_min_c": {
+          "value": -20.0,
+          "unit": "°C",
+          "question": "Температура среды минимум?"
+        },
+        "env_temp_max_c": {
+          "value": 60.0,
+          "unit": "°C",
+          "question": "Температура среды максимум?"
+        }
+      },
+      "blockers": [],
+      "notes": [],
+      "history": [],
+      "done": false
+    },
+    {
+      "version": "mk-coder-tree 1.6 v30-joint-decisions (2026-12-29)",
+      "title": "CAN-логгер",
+      "queue": [
+        {
+          "type": "param",
+          "spec": {
+            "key": "supply_max_v",
+            "question": "Питание максимум?",
+            "unit": "В",
+            "min": 1,
+            "max": 60,
+            "integer": false
+          },
+          "source": "power_source"
+        },
+        {
+          "type": "param",
+          "spec": {
+            "key": "logic_current_ma",
+            "question": "Ток логики максимум?",
+            "unit": "мА",
+            "min": 1,
+            "max": 5000,
+            "integer": false
+          },
+          "source": "power_source"
+        },
+        {
+          "type": "node",
+          "id": "safety"
+        },
+        {
+          "type": "node",
+          "id": "timing"
+        },
+        {
+          "type": "node",
+          "id": "communication"
+        },
+        {
+          "type": "node",
+          "id": "human"
+        },
+        {
+          "type": "node",
+          "id": "storage_need"
+        },
+        {
+          "type": "node",
+          "id": "update_need"
+        },
+        {
+          "type": "node",
+          "id": "diagnostics_level"
+        },
+        {
+          "type": "node",
+          "id": "pwm_command_source"
+        },
+        {
+          "type": "node",
+          "id": "diagnostics_writer"
+        },
+        {
+          "type": "node",
+          "id": "acceptance"
+        }
+      ],
+      "path": [
+        {
+          "node": "purpose",
+          "choice": "logger",
+          "label": "Логгер/монитор: записывает сигналы и события"
+        },
+        {
+          "node": "log_source",
+          "choice": "can",
+          "label": "Кадры CAN"
+        },
+        {
+          "node": "log_time",
+          "choice": "periodic",
+          "label": "Периодически по периоду"
+        },
+        {
+          "node": "environment",
+          "choice": "auto",
+          "label": "Автомобиль"
+        },
+        {
+          "node": "power_source",
+          "choice": "dc12",
+          "label": "Бортсеть/блок 12 В"
+        }
+      ],
+      "bricks": {
+        "state_machine": {
+          "approved": 0,
+          "rejected": []
+        },
+        "logger": {
+          "approved": 0,
+          "rejected": []
+        },
+        "can": {
+          "approved": 0,
+          "rejected": []
+        },
+        "protection_interlock": {
+          "approved": 0,
+          "rejected": []
+        },
+        "power_input": {
+          "approved": 0,
+          "rejected": []
+        }
+      },
+      "params": {
+        "can_baud": {
+          "value": 500000,
+          "unit": "бод",
+          "question": "Скорость CAN?"
+        },
+        "can_ids": {
+          "value": 20,
+          "unit": "шт",
+          "question": "Сколько ID принимаем?"
+        },
+        "log_period_ms": {
+          "value": 100,
+          "unit": "мс",
+          "question": "Период записи?"
+        },
+        "log_days": {
+          "value": 30.0,
+          "unit": "сут",
+          "question": "Глубина журнала?"
+        },
+        "env_temp_min_c": {
+          "value": -20.0,
+          "unit": "°C",
+          "question": "Температура среды минимум?"
+        },
+        "env_temp_max_c": {
+          "value": 60.0,
+          "unit": "°C",
+          "question": "Температура среды максимум?"
+        },
+        "supply_min_v": {
+          "value": 9.0,
+          "unit": "В",
+          "question": "Питание минимум?"
+        }
+      },
+      "blockers": [],
+      "notes": [],
+      "history": [],
+      "done": false
+    },
+    {
+      "version": "mk-coder-tree 1.6 v30-joint-decisions (2026-12-29)",
+      "title": "CAN-логгер",
+      "queue": [
+        {
+          "type": "param",
+          "spec": {
+            "key": "logic_current_ma",
+            "question": "Ток логики максимум?",
+            "unit": "мА",
+            "min": 1,
+            "max": 5000,
+            "integer": false
+          },
+          "source": "power_source"
+        },
+        {
+          "type": "node",
+          "id": "safety"
+        },
+        {
+          "type": "node",
+          "id": "timing"
+        },
+        {
+          "type": "node",
+          "id": "communication"
+        },
+        {
+          "type": "node",
+          "id": "human"
+        },
+        {
+          "type": "node",
+          "id": "storage_need"
+        },
+        {
+          "type": "node",
+          "id": "update_need"
+        },
+        {
+          "type": "node",
+          "id": "diagnostics_level"
+        },
+        {
+          "type": "node",
+          "id": "pwm_command_source"
+        },
+        {
+          "type": "node",
+          "id": "diagnostics_writer"
+        },
+        {
+          "type": "node",
+          "id": "acceptance"
+        }
+      ],
+      "path": [
+        {
+          "node": "purpose",
+          "choice": "logger",
+          "label": "Логгер/монитор: записывает сигналы и события"
+        },
+        {
+          "node": "log_source",
+          "choice": "can",
+          "label": "Кадры CAN"
+        },
+        {
+          "node": "log_time",
+          "choice": "periodic",
+          "label": "Периодически по периоду"
+        },
+        {
+          "node": "environment",
+          "choice": "auto",
+          "label": "Автомобиль"
+        },
+        {
+          "node": "power_source",
+          "choice": "dc12",
+          "label": "Бортсеть/блок 12 В"
+        }
+      ],
+      "bricks": {
+        "state_machine": {
+          "approved": 0,
+          "rejected": []
+        },
+        "logger": {
+          "approved": 0,
+          "rejected": []
+        },
+        "can": {
+          "approved": 0,
+          "rejected": []
+        },
+        "protection_interlock": {
+          "approved": 0,
+          "rejected": []
+        },
+        "power_input": {
+          "approved": 0,
+          "rejected": []
+        }
+      },
+      "params": {
+        "can_baud": {
+          "value": 500000,
+          "unit": "бод",
+          "question": "Скорость CAN?"
+        },
+        "can_ids": {
+          "value": 20,
+          "unit": "шт",
+          "question": "Сколько ID принимаем?"
+        },
+        "log_period_ms": {
+          "value": 100,
+          "unit": "мс",
+          "question": "Период записи?"
+        },
+        "log_days": {
+          "value": 30.0,
+          "unit": "сут",
+          "question": "Глубина журнала?"
+        },
+        "env_temp_min_c": {
+          "value": -20.0,
+          "unit": "°C",
+          "question": "Температура среды минимум?"
+        },
+        "env_temp_max_c": {
+          "value": 60.0,
+          "unit": "°C",
+          "question": "Температура среды максимум?"
+        },
+        "supply_min_v": {
+          "value": 9.0,
+          "unit": "В",
+          "question": "Питание минимум?"
+        },
+        "supply_max_v": {
+          "value": 16.0,
+          "unit": "В",
+          "question": "Питание максимум?"
+        }
+      },
+      "blockers": [],
+      "notes": [],
+      "history": [],
+      "done": false
+    },
+    {
+      "version": "mk-coder-tree 1.6 v30-joint-decisions (2026-12-29)",
+      "title": "CAN-логгер",
+      "queue": [
+        {
+          "type": "node",
+          "id": "safety"
+        },
+        {
+          "type": "node",
+          "id": "timing"
+        },
+        {
+          "type": "node",
+          "id": "communication"
+        },
+        {
+          "type": "node",
+          "id": "human"
+        },
+        {
+          "type": "node",
+          "id": "storage_need"
+        },
+        {
+          "type": "node",
+          "id": "update_need"
+        },
+        {
+          "type": "node",
+          "id": "diagnostics_level"
+        },
+        {
+          "type": "node",
+          "id": "pwm_command_source"
+        },
+        {
+          "type": "node",
+          "id": "diagnostics_writer"
+        },
+        {
+          "type": "node",
+          "id": "acceptance"
+        }
+      ],
+      "path": [
+        {
+          "node": "purpose",
+          "choice": "logger",
+          "label": "Логгер/монитор: записывает сигналы и события"
+        },
+        {
+          "node": "log_source",
+          "choice": "can",
+          "label": "Кадры CAN"
+        },
+        {
+          "node": "log_time",
+          "choice": "periodic",
+          "label": "Периодически по периоду"
+        },
+        {
+          "node": "environment",
+          "choice": "auto",
+          "label": "Автомобиль"
+        },
+        {
+          "node": "power_source",
+          "choice": "dc12",
+          "label": "Бортсеть/блок 12 В"
+        }
+      ],
+      "bricks": {
+        "state_machine": {
+          "approved": 0,
+          "rejected": []
+        },
+        "logger": {
+          "approved": 0,
+          "rejected": []
+        },
+        "can": {
+          "approved": 0,
+          "rejected": []
+        },
+        "protection_interlock": {
+          "approved": 0,
+          "rejected": []
+        },
+        "power_input": {
+          "approved": 0,
+          "rejected": []
+        }
+      },
+      "params": {
+        "can_baud": {
+          "value": 500000,
+          "unit": "бод",
+          "question": "Скорость CAN?"
+        },
+        "can_ids": {
+          "value": 20,
+          "unit": "шт",
+          "question": "Сколько ID принимаем?"
+        },
+        "log_period_ms": {
+          "value": 100,
+          "unit": "мс",
+          "question": "Период записи?"
+        },
+        "log_days": {
+          "value": 30.0,
+          "unit": "сут",
+          "question": "Глубина журнала?"
+        },
+        "env_temp_min_c": {
+          "value": -20.0,
+          "unit": "°C",
+          "question": "Температура среды минимум?"
+        },
+        "env_temp_max_c": {
+          "value": 60.0,
+          "unit": "°C",
+          "question": "Температура среды максимум?"
+        },
+        "supply_min_v": {
+          "value": 9.0,
+          "unit": "В",
+          "question": "Питание минимум?"
+        },
+        "supply_max_v": {
+          "value": 16.0,
+          "unit": "В",
+          "question": "Питание максимум?"
+        },
+        "logic_current_ma": {
+          "value": 150.0,
+          "unit": "мА",
+          "question": "Ток логики максимум?"
+        }
+      },
+      "blockers": [],
+      "notes": [],
+      "history": [],
+      "done": false
+    },
+    {
+      "version": "mk-coder-tree 1.6 v30-joint-decisions (2026-12-29)",
+      "title": "CAN-логгер",
+      "queue": [
+        {
+          "type": "variant",
+          "brick": "watchdog_safety",
+          "index": 0
+        },
+        {
+          "type": "variant",
+          "brick": "diagnostics",
+          "index": 0
+        },
+        {
+          "type": "param",
+          "spec": {
+            "key": "fault_time_ms",
+            "question": "Отключение аварии за?",
+            "unit": "мс",
+            "min": 1,
+            "max": 60000,
+            "integer": true
+          },
+          "source": "safety"
+        },
+        {
+          "type": "node",
+          "id": "timing"
+        },
+        {
+          "type": "node",
+          "id": "communication"
+        },
+        {
+          "type": "node",
+          "id": "human"
+        },
+        {
+          "type": "node",
+          "id": "storage_need"
+        },
+        {
+          "type": "node",
+          "id": "update_need"
+        },
+        {
+          "type": "node",
+          "id": "diagnostics_level"
+        },
+        {
+          "type": "node",
+          "id": "pwm_command_source"
+        },
+        {
+          "type": "node",
+          "id": "diagnostics_writer"
+        },
+        {
+          "type": "node",
+          "id": "acceptance"
+        }
+      ],
+      "path": [
+        {
+          "node": "purpose",
+          "choice": "logger",
+          "label": "Логгер/монитор: записывает сигналы и события"
+        },
+        {
+          "node": "log_source",
+          "choice": "can",
+          "label": "Кадры CAN"
+        },
+        {
+          "node": "log_time",
+          "choice": "periodic",
+          "label": "Периодически по периоду"
+        },
+        {
+          "node": "environment",
+          "choice": "auto",
+          "label": "Автомобиль"
+        },
+        {
+          "node": "power_source",
+          "choice": "dc12",
+          "label": "Бортсеть/блок 12 В"
+        },
+        {
+          "node": "safety",
+          "choice": "harmless",
+          "label": "Ничего серьёзного: сигнал/индикация"
+        }
+      ],
+      "bricks": {
+        "state_machine": {
+          "approved": 0,
+          "rejected": []
+        },
+        "logger": {
+          "approved": 0,
+          "rejected": []
+        },
+        "can": {
+          "approved": 0,
+          "rejected": []
+        },
+        "protection_interlock": {
+          "approved": 0,
+          "rejected": []
+        },
+        "power_input": {
+          "approved": 0,
+          "rejected": []
+        },
+        "watchdog_safety": {
+          "approved": null,
+          "rejected": []
+        },
+        "diagnostics": {
+          "approved": null,
+          "rejected": []
+        }
+      },
+      "params": {
+        "can_baud": {
+          "value": 500000,
+          "unit": "бод",
+          "question": "Скорость CAN?"
+        },
+        "can_ids": {
+          "value": 20,
+          "unit": "шт",
+          "question": "Сколько ID принимаем?"
+        },
+        "log_period_ms": {
+          "value": 100,
+          "unit": "мс",
+          "question": "Период записи?"
+        },
+        "log_days": {
+          "value": 30.0,
+          "unit": "сут",
+          "question": "Глубина журнала?"
+        },
+        "env_temp_min_c": {
+          "value": -20.0,
+          "unit": "°C",
+          "question": "Температура среды минимум?"
+        },
+        "env_temp_max_c": {
+          "value": 60.0,
+          "unit": "°C",
+          "question": "Температура среды максимум?"
+        },
+        "supply_min_v": {
+          "value": 9.0,
+          "unit": "В",
+          "question": "Питание минимум?"
+        },
+        "supply_max_v": {
+          "value": 16.0,
+          "unit": "В",
+          "question": "Питание максимум?"
+        },
+        "logic_current_ma": {
+          "value": 150.0,
+          "unit": "мА",
+          "question": "Ток логики максимум?"
+        }
+      },
+      "blockers": [],
+      "notes": [],
+      "history": [],
+      "done": false
+    },
+    {
+      "version": "mk-coder-tree 1.6 v30-joint-decisions (2026-12-29)",
+      "title": "CAN-логгер",
+      "queue": [
+        {
+          "type": "variant",
+          "brick": "diagnostics",
+          "index": 0
+        },
+        {
+          "type": "param",
+          "spec": {
+            "key": "fault_time_ms",
+            "question": "Отключение аварии за?",
+            "unit": "мс",
+            "min": 1,
+            "max": 60000,
+            "integer": true
+          },
+          "source": "safety"
+        },
+        {
+          "type": "node",
+          "id": "timing"
+        },
+        {
+          "type": "node",
+          "id": "communication"
+        },
+        {
+          "type": "node",
+          "id": "human"
+        },
+        {
+          "type": "node",
+          "id": "storage_need"
+        },
+        {
+          "type": "node",
+          "id": "update_need"
+        },
+        {
+          "type": "node",
+          "id": "diagnostics_level"
+        },
+        {
+          "type": "node",
+          "id": "pwm_command_source"
+        },
+        {
+          "type": "node",
+          "id": "diagnostics_writer"
+        },
+        {
+          "type": "node",
+          "id": "acceptance"
+        }
+      ],
+      "path": [
+        {
+          "node": "purpose",
+          "choice": "logger",
+          "label": "Логгер/монитор: записывает сигналы и события"
+        },
+        {
+          "node": "log_source",
+          "choice": "can",
+          "label": "Кадры CAN"
+        },
+        {
+          "node": "log_time",
+          "choice": "periodic",
+          "label": "Периодически по периоду"
+        },
+        {
+          "node": "environment",
+          "choice": "auto",
+          "label": "Автомобиль"
+        },
+        {
+          "node": "power_source",
+          "choice": "dc12",
+          "label": "Бортсеть/блок 12 В"
+        },
+        {
+          "node": "safety",
+          "choice": "harmless",
+          "label": "Ничего серьёзного: сигнал/индикация"
+        }
+      ],
+      "bricks": {
+        "state_machine": {
+          "approved": 0,
+          "rejected": []
+        },
+        "logger": {
+          "approved": 0,
+          "rejected": []
+        },
+        "can": {
+          "approved": 0,
+          "rejected": []
+        },
+        "protection_interlock": {
+          "approved": 0,
+          "rejected": []
+        },
+        "power_input": {
+          "approved": 0,
+          "rejected": []
+        },
+        "watchdog_safety": {
+          "approved": 0,
+          "rejected": []
+        },
+        "diagnostics": {
+          "approved": null,
+          "rejected": []
+        }
+      },
+      "params": {
+        "can_baud": {
+          "value": 500000,
+          "unit": "бод",
+          "question": "Скорость CAN?"
+        },
+        "can_ids": {
+          "value": 20,
+          "unit": "шт",
+          "question": "Сколько ID принимаем?"
+        },
+        "log_period_ms": {
+          "value": 100,
+          "unit": "мс",
+          "question": "Период записи?"
+        },
+        "log_days": {
+          "value": 30.0,
+          "unit": "сут",
+          "question": "Глубина журнала?"
+        },
+        "env_temp_min_c": {
+          "value": -20.0,
+          "unit": "°C",
+          "question": "Температура среды минимум?"
+        },
+        "env_temp_max_c": {
+          "value": 60.0,
+          "unit": "°C",
+          "question": "Температура среды максимум?"
+        },
+        "supply_min_v": {
+          "value": 9.0,
+          "unit": "В",
+          "question": "Питание минимум?"
+        },
+        "supply_max_v": {
+          "value": 16.0,
+          "unit": "В",
+          "question": "Питание максимум?"
+        },
+        "logic_current_ma": {
+          "value": 150.0,
+          "unit": "мА",
+          "question": "Ток логики максимум?"
+        }
+      },
+      "blockers": [],
+      "notes": [],
+      "history": [],
+      "done": false
+    },
+    {
+      "version": "mk-coder-tree 1.6 v30-joint-decisions (2026-12-29)",
+      "title": "CAN-логгер",
+      "queue": [
+        {
+          "type": "param",
+          "spec": {
+            "key": "fault_time_ms",
+            "question": "Отключение аварии за?",
+            "unit": "мс",
+            "min": 1,
+            "max": 60000,
+            "integer": true
+          },
+          "source": "safety"
+        },
+        {
+          "type": "node",
+          "id": "timing"
+        },
+        {
+          "type": "node",
+          "id": "communication"
+        },
+        {
+          "type": "node",
+          "id": "human"
+        },
+        {
+          "type": "node",
+          "id": "storage_need"
+        },
+        {
+          "type": "node",
+          "id": "update_need"
+        },
+        {
+          "type": "node",
+          "id": "diagnostics_level"
+        },
+        {
+          "type": "node",
+          "id": "pwm_command_source"
+        },
+        {
+          "type": "node",
+          "id": "diagnostics_writer"
+        },
+        {
+          "type": "node",
+          "id": "acceptance"
+        }
+      ],
+      "path": [
+        {
+          "node": "purpose",
+          "choice": "logger",
+          "label": "Логгер/монитор: записывает сигналы и события"
+        },
+        {
+          "node": "log_source",
+          "choice": "can",
+          "label": "Кадры CAN"
+        },
+        {
+          "node": "log_time",
+          "choice": "periodic",
+          "label": "Периодически по периоду"
+        },
+        {
+          "node": "environment",
+          "choice": "auto",
+          "label": "Автомобиль"
+        },
+        {
+          "node": "power_source",
+          "choice": "dc12",
+          "label": "Бортсеть/блок 12 В"
+        },
+        {
+          "node": "safety",
+          "choice": "harmless",
+          "label": "Ничего серьёзного: сигнал/индикация"
+        }
+      ],
+      "bricks": {
+        "state_machine": {
+          "approved": 0,
+          "rejected": []
+        },
+        "logger": {
+          "approved": 0,
+          "rejected": []
+        },
+        "can": {
+          "approved": 0,
+          "rejected": []
+        },
+        "protection_interlock": {
+          "approved": 0,
+          "rejected": []
+        },
+        "power_input": {
+          "approved": 0,
+          "rejected": []
+        },
+        "watchdog_safety": {
+          "approved": 0,
+          "rejected": []
+        },
+        "diagnostics": {
+          "approved": 0,
+          "rejected": []
+        }
+      },
+      "params": {
+        "can_baud": {
+          "value": 500000,
+          "unit": "бод",
+          "question": "Скорость CAN?"
+        },
+        "can_ids": {
+          "value": 20,
+          "unit": "шт",
+          "question": "Сколько ID принимаем?"
+        },
+        "log_period_ms": {
+          "value": 100,
+          "unit": "мс",
+          "question": "Период записи?"
+        },
+        "log_days": {
+          "value": 30.0,
+          "unit": "сут",
+          "question": "Глубина журнала?"
+        },
+        "env_temp_min_c": {
+          "value": -20.0,
+          "unit": "°C",
+          "question": "Температура среды минимум?"
+        },
+        "env_temp_max_c": {
+          "value": 60.0,
+          "unit": "°C",
+          "question": "Температура среды максимум?"
+        },
+        "supply_min_v": {
+          "value": 9.0,
+          "unit": "В",
+          "question": "Питание минимум?"
+        },
+        "supply_max_v": {
+          "value": 16.0,
+          "unit": "В",
+          "question": "Питание максимум?"
+        },
+        "logic_current_ma": {
+          "value": 150.0,
+          "unit": "мА",
+          "question": "Ток логики максимум?"
+        }
+      },
+      "blockers": [],
+      "notes": [],
+      "history": [],
+      "done": false
+    },
+    {
+      "version": "mk-coder-tree 1.6 v30-joint-decisions (2026-12-29)",
+      "title": "CAN-логгер",
+      "queue": [
+        {
+          "type": "node",
+          "id": "timing"
+        },
+        {
+          "type": "node",
+          "id": "communication"
+        },
+        {
+          "type": "node",
+          "id": "human"
+        },
+        {
+          "type": "node",
+          "id": "storage_need"
+        },
+        {
+          "type": "node",
+          "id": "update_need"
+        },
+        {
+          "type": "node",
+          "id": "diagnostics_level"
+        },
+        {
+          "type": "node",
+          "id": "pwm_command_source"
+        },
+        {
+          "type": "node",
+          "id": "diagnostics_writer"
+        },
+        {
+          "type": "node",
+          "id": "acceptance"
+        }
+      ],
+      "path": [
+        {
+          "node": "purpose",
+          "choice": "logger",
+          "label": "Логгер/монитор: записывает сигналы и события"
+        },
+        {
+          "node": "log_source",
+          "choice": "can",
+          "label": "Кадры CAN"
+        },
+        {
+          "node": "log_time",
+          "choice": "periodic",
+          "label": "Периодически по периоду"
+        },
+        {
+          "node": "environment",
+          "choice": "auto",
+          "label": "Автомобиль"
+        },
+        {
+          "node": "power_source",
+          "choice": "dc12",
+          "label": "Бортсеть/блок 12 В"
+        },
+        {
+          "node": "safety",
+          "choice": "harmless",
+          "label": "Ничего серьёзного: сигнал/индикация"
+        }
+      ],
+      "bricks": {
+        "state_machine": {
+          "approved": 0,
+          "rejected": []
+        },
+        "logger": {
+          "approved": 0,
+          "rejected": []
+        },
+        "can": {
+          "approved": 0,
+          "rejected": []
+        },
+        "protection_interlock": {
+          "approved": 0,
+          "rejected": []
+        },
+        "power_input": {
+          "approved": 0,
+          "rejected": []
+        },
+        "watchdog_safety": {
+          "approved": 0,
+          "rejected": []
+        },
+        "diagnostics": {
+          "approved": 0,
+          "rejected": []
+        }
+      },
+      "params": {
+        "can_baud": {
+          "value": 500000,
+          "unit": "бод",
+          "question": "Скорость CAN?"
+        },
+        "can_ids": {
+          "value": 20,
+          "unit": "шт",
+          "question": "Сколько ID принимаем?"
+        },
+        "log_period_ms": {
+          "value": 100,
+          "unit": "мс",
+          "question": "Период записи?"
+        },
+        "log_days": {
+          "value": 30.0,
+          "unit": "сут",
+          "question": "Глубина журнала?"
+        },
+        "env_temp_min_c": {
+          "value": -20.0,
+          "unit": "°C",
+          "question": "Температура среды минимум?"
+        },
+        "env_temp_max_c": {
+          "value": 60.0,
+          "unit": "°C",
+          "question": "Температура среды максимум?"
+        },
+        "supply_min_v": {
+          "value": 9.0,
+          "unit": "В",
+          "question": "Питание минимум?"
+        },
+        "supply_max_v": {
+          "value": 16.0,
+          "unit": "В",
+          "question": "Питание максимум?"
+        },
+        "logic_current_ma": {
+          "value": 150.0,
+          "unit": "мА",
+          "question": "Ток логики максимум?"
+        },
+        "fault_time_ms": {
+          "value": 1000,
+          "unit": "мс",
+          "question": "Отключение аварии за?"
+        }
+      },
+      "blockers": [],
+      "notes": [],
+      "history": [],
+      "done": false
+    },
+    {
+      "version": "mk-coder-tree 1.6 v30-joint-decisions (2026-12-29)",
+      "title": "CAN-логгер",
+      "queue": [
+        {
+          "type": "param",
+          "spec": {
+            "key": "control_period_ms",
+            "question": "Период управления?",
+            "unit": "мс",
+            "min": 10,
+            "max": 1000,
+            "integer": true
+          },
+          "source": "timing"
+        },
+        {
+          "type": "node",
+          "id": "communication"
+        },
+        {
+          "type": "node",
+          "id": "human"
+        },
+        {
+          "type": "node",
+          "id": "storage_need"
+        },
+        {
+          "type": "node",
+          "id": "update_need"
+        },
+        {
+          "type": "node",
+          "id": "diagnostics_level"
+        },
+        {
+          "type": "node",
+          "id": "pwm_command_source"
+        },
+        {
+          "type": "node",
+          "id": "diagnostics_writer"
+        },
+        {
+          "type": "node",
+          "id": "acceptance"
+        }
+      ],
+      "path": [
+        {
+          "node": "purpose",
+          "choice": "logger",
+          "label": "Логгер/монитор: записывает сигналы и события"
+        },
+        {
+          "node": "log_source",
+          "choice": "can",
+          "label": "Кадры CAN"
+        },
+        {
+          "node": "log_time",
+          "choice": "periodic",
+          "label": "Периодически по периоду"
+        },
+        {
+          "node": "environment",
+          "choice": "auto",
+          "label": "Автомобиль"
+        },
+        {
+          "node": "power_source",
+          "choice": "dc12",
+          "label": "Бортсеть/блок 12 В"
+        },
+        {
+          "node": "safety",
+          "choice": "harmless",
+          "label": "Ничего серьёзного: сигнал/индикация"
+        },
+        {
+          "node": "timing",
+          "choice": "normal",
+          "label": "Обычный контур"
+        }
+      ],
+      "bricks": {
+        "state_machine": {
+          "approved": 0,
+          "rejected": []
+        },
+        "logger": {
+          "approved": 0,
+          "rejected": []
+        },
+        "can": {
+          "approved": 0,
+          "rejected": []
+        },
+        "protection_interlock": {
+          "approved": 0,
+          "rejected": []
+        },
+        "power_input": {
+          "approved": 0,
+          "rejected": []
+        },
+        "watchdog_safety": {
+          "approved": 0,
+          "rejected": []
+        },
+        "diagnostics": {
+          "approved": 0,
+          "rejected": []
+        }
+      },
+      "params": {
+        "can_baud": {
+          "value": 500000,
+          "unit": "бод",
+          "question": "Скорость CAN?"
+        },
+        "can_ids": {
+          "value": 20,
+          "unit": "шт",
+          "question": "Сколько ID принимаем?"
+        },
+        "log_period_ms": {
+          "value": 100,
+          "unit": "мс",
+          "question": "Период записи?"
+        },
+        "log_days": {
+          "value": 30.0,
+          "unit": "сут",
+          "question": "Глубина журнала?"
+        },
+        "env_temp_min_c": {
+          "value": -20.0,
+          "unit": "°C",
+          "question": "Температура среды минимум?"
+        },
+        "env_temp_max_c": {
+          "value": 60.0,
+          "unit": "°C",
+          "question": "Температура среды максимум?"
+        },
+        "supply_min_v": {
+          "value": 9.0,
+          "unit": "В",
+          "question": "Питание минимум?"
+        },
+        "supply_max_v": {
+          "value": 16.0,
+          "unit": "В",
+          "question": "Питание максимум?"
+        },
+        "logic_current_ma": {
+          "value": 150.0,
+          "unit": "мА",
+          "question": "Ток логики максимум?"
+        },
+        "fault_time_ms": {
+          "value": 1000,
+          "unit": "мс",
+          "question": "Отключение аварии за?"
+        }
+      },
+      "blockers": [],
+      "notes": [],
+      "history": [],
+      "done": false
+    },
+    {
+      "version": "mk-coder-tree 1.6 v30-joint-decisions (2026-12-29)",
+      "title": "CAN-логгер",
+      "queue": [
+        {
+          "type": "node",
+          "id": "communication"
+        },
+        {
+          "type": "node",
+          "id": "human"
+        },
+        {
+          "type": "node",
+          "id": "storage_need"
+        },
+        {
+          "type": "node",
+          "id": "update_need"
+        },
+        {
+          "type": "node",
+          "id": "diagnostics_level"
+        },
+        {
+          "type": "node",
+          "id": "pwm_command_source"
+        },
+        {
+          "type": "node",
+          "id": "diagnostics_writer"
+        },
+        {
+          "type": "node",
+          "id": "acceptance"
+        }
+      ],
+      "path": [
+        {
+          "node": "purpose",
+          "choice": "logger",
+          "label": "Логгер/монитор: записывает сигналы и события"
+        },
+        {
+          "node": "log_source",
+          "choice": "can",
+          "label": "Кадры CAN"
+        },
+        {
+          "node": "log_time",
+          "choice": "periodic",
+          "label": "Периодически по периоду"
+        },
+        {
+          "node": "environment",
+          "choice": "auto",
+          "label": "Автомобиль"
+        },
+        {
+          "node": "power_source",
+          "choice": "dc12",
+          "label": "Бортсеть/блок 12 В"
+        },
+        {
+          "node": "safety",
+          "choice": "harmless",
+          "label": "Ничего серьёзного: сигнал/индикация"
+        },
+        {
+          "node": "timing",
+          "choice": "normal",
+          "label": "Обычный контур"
+        }
+      ],
+      "bricks": {
+        "state_machine": {
+          "approved": 0,
+          "rejected": []
+        },
+        "logger": {
+          "approved": 0,
+          "rejected": []
+        },
+        "can": {
+          "approved": 0,
+          "rejected": []
+        },
+        "protection_interlock": {
+          "approved": 0,
+          "rejected": []
+        },
+        "power_input": {
+          "approved": 0,
+          "rejected": []
+        },
+        "watchdog_safety": {
+          "approved": 0,
+          "rejected": []
+        },
+        "diagnostics": {
+          "approved": 0,
+          "rejected": []
+        }
+      },
+      "params": {
+        "can_baud": {
+          "value": 500000,
+          "unit": "бод",
+          "question": "Скорость CAN?"
+        },
+        "can_ids": {
+          "value": 20,
+          "unit": "шт",
+          "question": "Сколько ID принимаем?"
+        },
+        "log_period_ms": {
+          "value": 100,
+          "unit": "мс",
+          "question": "Период записи?"
+        },
+        "log_days": {
+          "value": 30.0,
+          "unit": "сут",
+          "question": "Глубина журнала?"
+        },
+        "env_temp_min_c": {
+          "value": -20.0,
+          "unit": "°C",
+          "question": "Температура среды минимум?"
+        },
+        "env_temp_max_c": {
+          "value": 60.0,
+          "unit": "°C",
+          "question": "Температура среды максимум?"
+        },
+        "supply_min_v": {
+          "value": 9.0,
+          "unit": "В",
+          "question": "Питание минимум?"
+        },
+        "supply_max_v": {
+          "value": 16.0,
+          "unit": "В",
+          "question": "Питание максимум?"
+        },
+        "logic_current_ma": {
+          "value": 150.0,
+          "unit": "мА",
+          "question": "Ток логики максимум?"
+        },
+        "fault_time_ms": {
+          "value": 1000,
+          "unit": "мс",
+          "question": "Отключение аварии за?"
+        },
+        "control_period_ms": {
+          "value": 100,
+          "unit": "мс",
+          "question": "Период управления?"
+        }
+      },
+      "blockers": [],
+      "notes": [],
+      "history": [],
+      "done": false
+    },
+    {
+      "version": "mk-coder-tree 1.6 v30-joint-decisions (2026-12-29)",
+      "title": "CAN-логгер",
+      "queue": [
+        {
+          "type": "variant",
+          "brick": "uart",
+          "index": 0
+        },
+        {
+          "type": "param",
+          "spec": {
+            "key": "uart_baud",
+            "question": "Скорость UART?",
+            "unit": "бод",
+            "min": 300,
+            "max": 3000000,
+            "integer": true
+          },
+          "source": "communication"
+        },
+        {
+          "type": "param",
+          "spec": {
+            "key": "link_timeout_ms",
+            "question": "Потеря связи дольше — безопасное состояние?",
+            "unit": "мс",
+            "min": 10,
+            "max": 600000,
+            "integer": true
+          },
+          "source": "communication"
+        },
+        {
+          "type": "node",
+          "id": "human"
+        },
+        {
+          "type": "node",
+          "id": "storage_need"
+        },
+        {
+          "type": "node",
+          "id": "update_need"
+        },
+        {
+          "type": "node",
+          "id": "diagnostics_level"
+        },
+        {
+          "type": "node",
+          "id": "pwm_command_source"
+        },
+        {
+          "type": "node",
+          "id": "diagnostics_writer"
+        },
+        {
+          "type": "node",
+          "id": "acceptance"
+        }
+      ],
+      "path": [
+        {
+          "node": "purpose",
+          "choice": "logger",
+          "label": "Логгер/монитор: записывает сигналы и события"
+        },
+        {
+          "node": "log_source",
+          "choice": "can",
+          "label": "Кадры CAN"
+        },
+        {
+          "node": "log_time",
+          "choice": "periodic",
+          "label": "Периодически по периоду"
+        },
+        {
+          "node": "environment",
+          "choice": "auto",
+          "label": "Автомобиль"
+        },
+        {
+          "node": "power_source",
+          "choice": "dc12",
+          "label": "Бортсеть/блок 12 В"
+        },
+        {
+          "node": "safety",
+          "choice": "harmless",
+          "label": "Ничего серьёзного: сигнал/индикация"
+        },
+        {
+          "node": "timing",
+          "choice": "normal",
+          "label": "Обычный контур"
+        },
+        {
+          "node": "communication",
+          "choice": "uart",
+          "label": "UART: команды и/или телеметрия"
+        }
+      ],
+      "bricks": {
+        "state_machine": {
+          "approved": 0,
+          "rejected": []
+        },
+        "logger": {
+          "approved": 0,
+          "rejected": []
+        },
+        "can": {
+          "approved": 0,
+          "rejected": []
+        },
+        "protection_interlock": {
+          "approved": 0,
+          "rejected": []
+        },
+        "power_input": {
+          "approved": 0,
+          "rejected": []
+        },
+        "watchdog_safety": {
+          "approved": 0,
+          "rejected": []
+        },
+        "diagnostics": {
+          "approved": 0,
+          "rejected": []
+        },
+        "uart": {
+          "approved": null,
+          "rejected": []
+        }
+      },
+      "params": {
+        "can_baud": {
+          "value": 500000,
+          "unit": "бод",
+          "question": "Скорость CAN?"
+        },
+        "can_ids": {
+          "value": 20,
+          "unit": "шт",
+          "question": "Сколько ID принимаем?"
+        },
+        "log_period_ms": {
+          "value": 100,
+          "unit": "мс",
+          "question": "Период записи?"
+        },
+        "log_days": {
+          "value": 30.0,
+          "unit": "сут",
+          "question": "Глубина журнала?"
+        },
+        "env_temp_min_c": {
+          "value": -20.0,
+          "unit": "°C",
+          "question": "Температура среды минимум?"
+        },
+        "env_temp_max_c": {
+          "value": 60.0,
+          "unit": "°C",
+          "question": "Температура среды максимум?"
+        },
+        "supply_min_v": {
+          "value": 9.0,
+          "unit": "В",
+          "question": "Питание минимум?"
+        },
+        "supply_max_v": {
+          "value": 16.0,
+          "unit": "В",
+          "question": "Питание максимум?"
+        },
+        "logic_current_ma": {
+          "value": 150.0,
+          "unit": "мА",
+          "question": "Ток логики максимум?"
+        },
+        "fault_time_ms": {
+          "value": 1000,
+          "unit": "мс",
+          "question": "Отключение аварии за?"
+        },
+        "control_period_ms": {
+          "value": 100,
+          "unit": "мс",
+          "question": "Период управления?"
+        }
+      },
+      "blockers": [],
+      "notes": [],
+      "history": [],
+      "done": false
+    },
+    {
+      "version": "mk-coder-tree 1.6 v30-joint-decisions (2026-12-29)",
+      "title": "CAN-логгер",
+      "queue": [
+        {
+          "type": "param",
+          "spec": {
+            "key": "uart_baud",
+            "question": "Скорость UART?",
+            "unit": "бод",
+            "min": 300,
+            "max": 3000000,
+            "integer": true
+          },
+          "source": "communication"
+        },
+        {
+          "type": "param",
+          "spec": {
+            "key": "link_timeout_ms",
+            "question": "Потеря связи дольше — безопасное состояние?",
+            "unit": "мс",
+            "min": 10,
+            "max": 600000,
+            "integer": true
+          },
+          "source": "communication"
+        },
+        {
+          "type": "node",
+          "id": "human"
+        },
+        {
+          "type": "node",
+          "id": "storage_need"
+        },
+        {
+          "type": "node",
+          "id": "update_need"
+        },
+        {
+          "type": "node",
+          "id": "diagnostics_level"
+        },
+        {
+          "type": "node",
+          "id": "pwm_command_source"
+        },
+        {
+          "type": "node",
+          "id": "diagnostics_writer"
+        },
+        {
+          "type": "node",
+          "id": "acceptance"
+        }
+      ],
+      "path": [
+        {
+          "node": "purpose",
+          "choice": "logger",
+          "label": "Логгер/монитор: записывает сигналы и события"
+        },
+        {
+          "node": "log_source",
+          "choice": "can",
+          "label": "Кадры CAN"
+        },
+        {
+          "node": "log_time",
+          "choice": "periodic",
+          "label": "Периодически по периоду"
+        },
+        {
+          "node": "environment",
+          "choice": "auto",
+          "label": "Автомобиль"
+        },
+        {
+          "node": "power_source",
+          "choice": "dc12",
+          "label": "Бортсеть/блок 12 В"
+        },
+        {
+          "node": "safety",
+          "choice": "harmless",
+          "label": "Ничего серьёзного: сигнал/индикация"
+        },
+        {
+          "node": "timing",
+          "choice": "normal",
+          "label": "Обычный контур"
+        },
+        {
+          "node": "communication",
+          "choice": "uart",
+          "label": "UART: команды и/или телеметрия"
+        }
+      ],
+      "bricks": {
+        "state_machine": {
+          "approved": 0,
+          "rejected": []
+        },
+        "logger": {
+          "approved": 0,
+          "rejected": []
+        },
+        "can": {
+          "approved": 0,
+          "rejected": []
+        },
+        "protection_interlock": {
+          "approved": 0,
+          "rejected": []
+        },
+        "power_input": {
+          "approved": 0,
+          "rejected": []
+        },
+        "watchdog_safety": {
+          "approved": 0,
+          "rejected": []
+        },
+        "diagnostics": {
+          "approved": 0,
+          "rejected": []
+        },
+        "uart": {
+          "approved": 0,
+          "rejected": []
+        }
+      },
+      "params": {
+        "can_baud": {
+          "value": 500000,
+          "unit": "бод",
+          "question": "Скорость CAN?"
+        },
+        "can_ids": {
+          "value": 20,
+          "unit": "шт",
+          "question": "Сколько ID принимаем?"
+        },
+        "log_period_ms": {
+          "value": 100,
+          "unit": "мс",
+          "question": "Период записи?"
+        },
+        "log_days": {
+          "value": 30.0,
+          "unit": "сут",
+          "question": "Глубина журнала?"
+        },
+        "env_temp_min_c": {
+          "value": -20.0,
+          "unit": "°C",
+          "question": "Температура среды минимум?"
+        },
+        "env_temp_max_c": {
+          "value": 60.0,
+          "unit": "°C",
+          "question": "Температура среды максимум?"
+        },
+        "supply_min_v": {
+          "value": 9.0,
+          "unit": "В",
+          "question": "Питание минимум?"
+        },
+        "supply_max_v": {
+          "value": 16.0,
+          "unit": "В",
+          "question": "Питание максимум?"
+        },
+        "logic_current_ma": {
+          "value": 150.0,
+          "unit": "мА",
+          "question": "Ток логики максимум?"
+        },
+        "fault_time_ms": {
+          "value": 1000,
+          "unit": "мс",
+          "question": "Отключение аварии за?"
+        },
+        "control_period_ms": {
+          "value": 100,
+          "unit": "мс",
+          "question": "Период управления?"
+        }
+      },
+      "blockers": [],
+      "notes": [],
+      "history": [],
+      "done": false
+    },
+    {
+      "version": "mk-coder-tree 1.6 v30-joint-decisions (2026-12-29)",
+      "title": "CAN-логгер",
+      "queue": [
+        {
+          "type": "param",
+          "spec": {
+            "key": "link_timeout_ms",
+            "question": "Потеря связи дольше — безопасное состояние?",
+            "unit": "мс",
+            "min": 10,
+            "max": 600000,
+            "integer": true
+          },
+          "source": "communication"
+        },
+        {
+          "type": "node",
+          "id": "human"
+        },
+        {
+          "type": "node",
+          "id": "storage_need"
+        },
+        {
+          "type": "node",
+          "id": "update_need"
+        },
+        {
+          "type": "node",
+          "id": "diagnostics_level"
+        },
+        {
+          "type": "node",
+          "id": "pwm_command_source"
+        },
+        {
+          "type": "node",
+          "id": "diagnostics_writer"
+        },
+        {
+          "type": "node",
+          "id": "acceptance"
+        }
+      ],
+      "path": [
+        {
+          "node": "purpose",
+          "choice": "logger",
+          "label": "Логгер/монитор: записывает сигналы и события"
+        },
+        {
+          "node": "log_source",
+          "choice": "can",
+          "label": "Кадры CAN"
+        },
+        {
+          "node": "log_time",
+          "choice": "periodic",
+          "label": "Периодически по периоду"
+        },
+        {
+          "node": "environment",
+          "choice": "auto",
+          "label": "Автомобиль"
+        },
+        {
+          "node": "power_source",
+          "choice": "dc12",
+          "label": "Бортсеть/блок 12 В"
+        },
+        {
+          "node": "safety",
+          "choice": "harmless",
+          "label": "Ничего серьёзного: сигнал/индикация"
+        },
+        {
+          "node": "timing",
+          "choice": "normal",
+          "label": "Обычный контур"
+        },
+        {
+          "node": "communication",
+          "choice": "uart",
+          "label": "UART: команды и/или телеметрия"
+        }
+      ],
+      "bricks": {
+        "state_machine": {
+          "approved": 0,
+          "rejected": []
+        },
+        "logger": {
+          "approved": 0,
+          "rejected": []
+        },
+        "can": {
+          "approved": 0,
+          "rejected": []
+        },
+        "protection_interlock": {
+          "approved": 0,
+          "rejected": []
+        },
+        "power_input": {
+          "approved": 0,
+          "rejected": []
+        },
+        "watchdog_safety": {
+          "approved": 0,
+          "rejected": []
+        },
+        "diagnostics": {
+          "approved": 0,
+          "rejected": []
+        },
+        "uart": {
+          "approved": 0,
+          "rejected": []
+        }
+      },
+      "params": {
+        "can_baud": {
+          "value": 500000,
+          "unit": "бод",
+          "question": "Скорость CAN?"
+        },
+        "can_ids": {
+          "value": 20,
+          "unit": "шт",
+          "question": "Сколько ID принимаем?"
+        },
+        "log_period_ms": {
+          "value": 100,
+          "unit": "мс",
+          "question": "Период записи?"
+        },
+        "log_days": {
+          "value": 30.0,
+          "unit": "сут",
+          "question": "Глубина журнала?"
+        },
+        "env_temp_min_c": {
+          "value": -20.0,
+          "unit": "°C",
+          "question": "Температура среды минимум?"
+        },
+        "env_temp_max_c": {
+          "value": 60.0,
+          "unit": "°C",
+          "question": "Температура среды максимум?"
+        },
+        "supply_min_v": {
+          "value": 9.0,
+          "unit": "В",
+          "question": "Питание минимум?"
+        },
+        "supply_max_v": {
+          "value": 16.0,
+          "unit": "В",
+          "question": "Питание максимум?"
+        },
+        "logic_current_ma": {
+          "value": 150.0,
+          "unit": "мА",
+          "question": "Ток логики максимум?"
+        },
+        "fault_time_ms": {
+          "value": 1000,
+          "unit": "мс",
+          "question": "Отключение аварии за?"
+        },
+        "control_period_ms": {
+          "value": 100,
+          "unit": "мс",
+          "question": "Период управления?"
+        },
+        "uart_baud": {
+          "value": 115200,
+          "unit": "бод",
+          "question": "Скорость UART?"
+        }
+      },
+      "blockers": [],
+      "notes": [],
+      "history": [],
+      "done": false
+    },
+    {
+      "version": "mk-coder-tree 1.6 v30-joint-decisions (2026-12-29)",
+      "title": "CAN-логгер",
+      "queue": [
+        {
+          "type": "node",
+          "id": "human"
+        },
+        {
+          "type": "node",
+          "id": "storage_need"
+        },
+        {
+          "type": "node",
+          "id": "update_need"
+        },
+        {
+          "type": "node",
+          "id": "diagnostics_level"
+        },
+        {
+          "type": "node",
+          "id": "pwm_command_source"
+        },
+        {
+          "type": "node",
+          "id": "diagnostics_writer"
+        },
+        {
+          "type": "node",
+          "id": "acceptance"
+        }
+      ],
+      "path": [
+        {
+          "node": "purpose",
+          "choice": "logger",
+          "label": "Логгер/монитор: записывает сигналы и события"
+        },
+        {
+          "node": "log_source",
+          "choice": "can",
+          "label": "Кадры CAN"
+        },
+        {
+          "node": "log_time",
+          "choice": "periodic",
+          "label": "Периодически по периоду"
+        },
+        {
+          "node": "environment",
+          "choice": "auto",
+          "label": "Автомобиль"
+        },
+        {
+          "node": "power_source",
+          "choice": "dc12",
+          "label": "Бортсеть/блок 12 В"
+        },
+        {
+          "node": "safety",
+          "choice": "harmless",
+          "label": "Ничего серьёзного: сигнал/индикация"
+        },
+        {
+          "node": "timing",
+          "choice": "normal",
+          "label": "Обычный контур"
+        },
+        {
+          "node": "communication",
+          "choice": "uart",
+          "label": "UART: команды и/или телеметрия"
+        }
+      ],
+      "bricks": {
+        "state_machine": {
+          "approved": 0,
+          "rejected": []
+        },
+        "logger": {
+          "approved": 0,
+          "rejected": []
+        },
+        "can": {
+          "approved": 0,
+          "rejected": []
+        },
+        "protection_interlock": {
+          "approved": 0,
+          "rejected": []
+        },
+        "power_input": {
+          "approved": 0,
+          "rejected": []
+        },
+        "watchdog_safety": {
+          "approved": 0,
+          "rejected": []
+        },
+        "diagnostics": {
+          "approved": 0,
+          "rejected": []
+        },
+        "uart": {
+          "approved": 0,
+          "rejected": []
+        }
+      },
+      "params": {
+        "can_baud": {
+          "value": 500000,
+          "unit": "бод",
+          "question": "Скорость CAN?"
+        },
+        "can_ids": {
+          "value": 20,
+          "unit": "шт",
+          "question": "Сколько ID принимаем?"
+        },
+        "log_period_ms": {
+          "value": 100,
+          "unit": "мс",
+          "question": "Период записи?"
+        },
+        "log_days": {
+          "value": 30.0,
+          "unit": "сут",
+          "question": "Глубина журнала?"
+        },
+        "env_temp_min_c": {
+          "value": -20.0,
+          "unit": "°C",
+          "question": "Температура среды минимум?"
+        },
+        "env_temp_max_c": {
+          "value": 60.0,
+          "unit": "°C",
+          "question": "Температура среды максимум?"
+        },
+        "supply_min_v": {
+          "value": 9.0,
+          "unit": "В",
+          "question": "Питание минимум?"
+        },
+        "supply_max_v": {
+          "value": 16.0,
+          "unit": "В",
+          "question": "Питание максимум?"
+        },
+        "logic_current_ma": {
+          "value": 150.0,
+          "unit": "мА",
+          "question": "Ток логики максимум?"
+        },
+        "fault_time_ms": {
+          "value": 1000,
+          "unit": "мс",
+          "question": "Отключение аварии за?"
+        },
+        "control_period_ms": {
+          "value": 100,
+          "unit": "мс",
+          "question": "Период управления?"
+        },
+        "uart_baud": {
+          "value": 115200,
+          "unit": "бод",
+          "question": "Скорость UART?"
+        },
+        "link_timeout_ms": {
+          "value": 5000,
+          "unit": "мс",
+          "question": "Потеря связи дольше — безопасное состояние?"
+        }
+      },
+      "blockers": [],
+      "notes": [],
+      "history": [],
+      "done": false
+    },
+    {
+      "version": "mk-coder-tree 1.6 v30-joint-decisions (2026-12-29)",
+      "title": "CAN-логгер",
+      "queue": [
+        {
+          "type": "variant",
+          "brick": "hmi",
+          "index": 0
+        },
+        {
+          "type": "node",
+          "id": "storage_need"
+        },
+        {
+          "type": "node",
+          "id": "update_need"
+        },
+        {
+          "type": "node",
+          "id": "diagnostics_level"
+        },
+        {
+          "type": "node",
+          "id": "pwm_command_source"
+        },
+        {
+          "type": "node",
+          "id": "diagnostics_writer"
+        },
+        {
+          "type": "node",
+          "id": "acceptance"
+        }
+      ],
+      "path": [
+        {
+          "node": "purpose",
+          "choice": "logger",
+          "label": "Логгер/монитор: записывает сигналы и события"
+        },
+        {
+          "node": "log_source",
+          "choice": "can",
+          "label": "Кадры CAN"
+        },
+        {
+          "node": "log_time",
+          "choice": "periodic",
+          "label": "Периодически по периоду"
+        },
+        {
+          "node": "environment",
+          "choice": "auto",
+          "label": "Автомобиль"
+        },
+        {
+          "node": "power_source",
+          "choice": "dc12",
+          "label": "Бортсеть/блок 12 В"
+        },
+        {
+          "node": "safety",
+          "choice": "harmless",
+          "label": "Ничего серьёзного: сигнал/индикация"
+        },
+        {
+          "node": "timing",
+          "choice": "normal",
+          "label": "Обычный контур"
+        },
+        {
+          "node": "communication",
+          "choice": "uart",
+          "label": "UART: команды и/или телеметрия"
+        },
+        {
+          "node": "human",
+          "choice": "led_only",
+          "label": "Только LED индикация"
+        }
+      ],
+      "bricks": {
+        "state_machine": {
+          "approved": 0,
+          "rejected": []
+        },
+        "logger": {
+          "approved": 0,
+          "rejected": []
+        },
+        "can": {
+          "approved": 0,
+          "rejected": []
+        },
+        "protection_interlock": {
+          "approved": 0,
+          "rejected": []
+        },
+        "power_input": {
+          "approved": 0,
+          "rejected": []
+        },
+        "watchdog_safety": {
+          "approved": 0,
+          "rejected": []
+        },
+        "diagnostics": {
+          "approved": 0,
+          "rejected": []
+        },
+        "uart": {
+          "approved": 0,
+          "rejected": []
+        },
+        "hmi": {
+          "approved": null,
+          "rejected": []
+        }
+      },
+      "params": {
+        "can_baud": {
+          "value": 500000,
+          "unit": "бод",
+          "question": "Скорость CAN?"
+        },
+        "can_ids": {
+          "value": 20,
+          "unit": "шт",
+          "question": "Сколько ID принимаем?"
+        },
+        "log_period_ms": {
+          "value": 100,
+          "unit": "мс",
+          "question": "Период записи?"
+        },
+        "log_days": {
+          "value": 30.0,
+          "unit": "сут",
+          "question": "Глубина журнала?"
+        },
+        "env_temp_min_c": {
+          "value": -20.0,
+          "unit": "°C",
+          "question": "Температура среды минимум?"
+        },
+        "env_temp_max_c": {
+          "value": 60.0,
+          "unit": "°C",
+          "question": "Температура среды максимум?"
+        },
+        "supply_min_v": {
+          "value": 9.0,
+          "unit": "В",
+          "question": "Питание минимум?"
+        },
+        "supply_max_v": {
+          "value": 16.0,
+          "unit": "В",
+          "question": "Питание максимум?"
+        },
+        "logic_current_ma": {
+          "value": 150.0,
+          "unit": "мА",
+          "question": "Ток логики максимум?"
+        },
+        "fault_time_ms": {
+          "value": 1000,
+          "unit": "мс",
+          "question": "Отключение аварии за?"
+        },
+        "control_period_ms": {
+          "value": 100,
+          "unit": "мс",
+          "question": "Период управления?"
+        },
+        "uart_baud": {
+          "value": 115200,
+          "unit": "бод",
+          "question": "Скорость UART?"
+        },
+        "link_timeout_ms": {
+          "value": 5000,
+          "unit": "мс",
+          "question": "Потеря связи дольше — безопасное состояние?"
+        }
+      },
+      "blockers": [],
+      "notes": [],
+      "history": [],
+      "done": false
+    },
+    {
+      "version": "mk-coder-tree 1.6 v30-joint-decisions (2026-12-29)",
+      "title": "CAN-логгер",
+      "queue": [
+        {
+          "type": "node",
+          "id": "storage_need"
+        },
+        {
+          "type": "node",
+          "id": "update_need"
+        },
+        {
+          "type": "node",
+          "id": "diagnostics_level"
+        },
+        {
+          "type": "node",
+          "id": "pwm_command_source"
+        },
+        {
+          "type": "node",
+          "id": "diagnostics_writer"
+        },
+        {
+          "type": "node",
+          "id": "acceptance"
+        }
+      ],
+      "path": [
+        {
+          "node": "purpose",
+          "choice": "logger",
+          "label": "Логгер/монитор: записывает сигналы и события"
+        },
+        {
+          "node": "log_source",
+          "choice": "can",
+          "label": "Кадры CAN"
+        },
+        {
+          "node": "log_time",
+          "choice": "periodic",
+          "label": "Периодически по периоду"
+        },
+        {
+          "node": "environment",
+          "choice": "auto",
+          "label": "Автомобиль"
+        },
+        {
+          "node": "power_source",
+          "choice": "dc12",
+          "label": "Бортсеть/блок 12 В"
+        },
+        {
+          "node": "safety",
+          "choice": "harmless",
+          "label": "Ничего серьёзного: сигнал/индикация"
+        },
+        {
+          "node": "timing",
+          "choice": "normal",
+          "label": "Обычный контур"
+        },
+        {
+          "node": "communication",
+          "choice": "uart",
+          "label": "UART: команды и/или телеметрия"
+        },
+        {
+          "node": "human",
+          "choice": "led_only",
+          "label": "Только LED индикация"
+        }
+      ],
+      "bricks": {
+        "state_machine": {
+          "approved": 0,
+          "rejected": []
+        },
+        "logger": {
+          "approved": 0,
+          "rejected": []
+        },
+        "can": {
+          "approved": 0,
+          "rejected": []
+        },
+        "protection_interlock": {
+          "approved": 0,
+          "rejected": []
+        },
+        "power_input": {
+          "approved": 0,
+          "rejected": []
+        },
+        "watchdog_safety": {
+          "approved": 0,
+          "rejected": []
+        },
+        "diagnostics": {
+          "approved": 0,
+          "rejected": []
+        },
+        "uart": {
+          "approved": 0,
+          "rejected": []
+        },
+        "hmi": {
+          "approved": 0,
+          "rejected": []
+        }
+      },
+      "params": {
+        "can_baud": {
+          "value": 500000,
+          "unit": "бод",
+          "question": "Скорость CAN?"
+        },
+        "can_ids": {
+          "value": 20,
+          "unit": "шт",
+          "question": "Сколько ID принимаем?"
+        },
+        "log_period_ms": {
+          "value": 100,
+          "unit": "мс",
+          "question": "Период записи?"
+        },
+        "log_days": {
+          "value": 30.0,
+          "unit": "сут",
+          "question": "Глубина журнала?"
+        },
+        "env_temp_min_c": {
+          "value": -20.0,
+          "unit": "°C",
+          "question": "Температура среды минимум?"
+        },
+        "env_temp_max_c": {
+          "value": 60.0,
+          "unit": "°C",
+          "question": "Температура среды максимум?"
+        },
+        "supply_min_v": {
+          "value": 9.0,
+          "unit": "В",
+          "question": "Питание минимум?"
+        },
+        "supply_max_v": {
+          "value": 16.0,
+          "unit": "В",
+          "question": "Питание максимум?"
+        },
+        "logic_current_ma": {
+          "value": 150.0,
+          "unit": "мА",
+          "question": "Ток логики максимум?"
+        },
+        "fault_time_ms": {
+          "value": 1000,
+          "unit": "мс",
+          "question": "Отключение аварии за?"
+        },
+        "control_period_ms": {
+          "value": 100,
+          "unit": "мс",
+          "question": "Период управления?"
+        },
+        "uart_baud": {
+          "value": 115200,
+          "unit": "бод",
+          "question": "Скорость UART?"
+        },
+        "link_timeout_ms": {
+          "value": 5000,
+          "unit": "мс",
+          "question": "Потеря связи дольше — безопасное состояние?"
+        }
+      },
+      "blockers": [],
+      "notes": [],
+      "history": [],
+      "done": false
+    },
+    {
+      "version": "mk-coder-tree 1.6 v30-joint-decisions (2026-12-29)",
+      "title": "CAN-логгер",
+      "queue": [
+        {
+          "type": "variant",
+          "brick": "storage",
+          "index": 0
+        },
+        {
+          "type": "param",
+          "spec": {
+            "key": "log_records",
+            "question": "Записей хранить?",
+            "unit": "шт",
+            "min": 10,
+            "max": 10000000,
+            "integer": true
+          },
+          "source": "storage_need"
+        },
+        {
+          "type": "node",
+          "id": "update_need"
+        },
+        {
+          "type": "node",
+          "id": "diagnostics_level"
+        },
+        {
+          "type": "node",
+          "id": "pwm_command_source"
+        },
+        {
+          "type": "node",
+          "id": "diagnostics_writer"
+        },
+        {
+          "type": "node",
+          "id": "acceptance"
+        }
+      ],
+      "path": [
+        {
+          "node": "purpose",
+          "choice": "logger",
+          "label": "Логгер/монитор: записывает сигналы и события"
+        },
+        {
+          "node": "log_source",
+          "choice": "can",
+          "label": "Кадры CAN"
+        },
+        {
+          "node": "log_time",
+          "choice": "periodic",
+          "label": "Периодически по периоду"
+        },
+        {
+          "node": "environment",
+          "choice": "auto",
+          "label": "Автомобиль"
+        },
+        {
+          "node": "power_source",
+          "choice": "dc12",
+          "label": "Бортсеть/блок 12 В"
+        },
+        {
+          "node": "safety",
+          "choice": "harmless",
+          "label": "Ничего серьёзного: сигнал/индикация"
+        },
+        {
+          "node": "timing",
+          "choice": "normal",
+          "label": "Обычный контур"
+        },
+        {
+          "node": "communication",
+          "choice": "uart",
+          "label": "UART: команды и/или телеметрия"
+        },
+        {
+          "node": "human",
+          "choice": "led_only",
+          "label": "Только LED индикация"
+        },
+        {
+          "node": "storage_need",
+          "choice": "data_log",
+          "label": "Данные/лог измерений"
+        }
+      ],
+      "bricks": {
+        "state_machine": {
+          "approved": 0,
+          "rejected": []
+        },
+        "logger": {
+          "approved": 0,
+          "rejected": []
+        },
+        "can": {
+          "approved": 0,
+          "rejected": []
+        },
+        "protection_interlock": {
+          "approved": 0,
+          "rejected": []
+        },
+        "power_input": {
+          "approved": 0,
+          "rejected": []
+        },
+        "watchdog_safety": {
+          "approved": 0,
+          "rejected": []
+        },
+        "diagnostics": {
+          "approved": 0,
+          "rejected": []
+        },
+        "uart": {
+          "approved": 0,
+          "rejected": []
+        },
+        "hmi": {
+          "approved": 0,
+          "rejected": []
+        },
+        "storage": {
+          "approved": null,
+          "rejected": []
+        }
+      },
+      "params": {
+        "can_baud": {
+          "value": 500000,
+          "unit": "бод",
+          "question": "Скорость CAN?"
+        },
+        "can_ids": {
+          "value": 20,
+          "unit": "шт",
+          "question": "Сколько ID принимаем?"
+        },
+        "log_period_ms": {
+          "value": 100,
+          "unit": "мс",
+          "question": "Период записи?"
+        },
+        "log_days": {
+          "value": 30.0,
+          "unit": "сут",
+          "question": "Глубина журнала?"
+        },
+        "env_temp_min_c": {
+          "value": -20.0,
+          "unit": "°C",
+          "question": "Температура среды минимум?"
+        },
+        "env_temp_max_c": {
+          "value": 60.0,
+          "unit": "°C",
+          "question": "Температура среды максимум?"
+        },
+        "supply_min_v": {
+          "value": 9.0,
+          "unit": "В",
+          "question": "Питание минимум?"
+        },
+        "supply_max_v": {
+          "value": 16.0,
+          "unit": "В",
+          "question": "Питание максимум?"
+        },
+        "logic_current_ma": {
+          "value": 150.0,
+          "unit": "мА",
+          "question": "Ток логики максимум?"
+        },
+        "fault_time_ms": {
+          "value": 1000,
+          "unit": "мс",
+          "question": "Отключение аварии за?"
+        },
+        "control_period_ms": {
+          "value": 100,
+          "unit": "мс",
+          "question": "Период управления?"
+        },
+        "uart_baud": {
+          "value": 115200,
+          "unit": "бод",
+          "question": "Скорость UART?"
+        },
+        "link_timeout_ms": {
+          "value": 5000,
+          "unit": "мс",
+          "question": "Потеря связи дольше — безопасное состояние?"
+        }
+      },
+      "blockers": [],
+      "notes": [],
+      "history": [],
+      "done": false
+    },
+    {
+      "version": "mk-coder-tree 1.6 v30-joint-decisions (2026-12-29)",
+      "title": "CAN-логгер",
+      "queue": [
+        {
+          "type": "param",
+          "spec": {
+            "key": "log_records",
+            "question": "Записей хранить?",
+            "unit": "шт",
+            "min": 10,
+            "max": 10000000,
+            "integer": true
+          },
+          "source": "storage_need"
+        },
+        {
+          "type": "node",
+          "id": "update_need"
+        },
+        {
+          "type": "node",
+          "id": "diagnostics_level"
+        },
+        {
+          "type": "node",
+          "id": "pwm_command_source"
+        },
+        {
+          "type": "node",
+          "id": "diagnostics_writer"
+        },
+        {
+          "type": "node",
+          "id": "acceptance"
+        }
+      ],
+      "path": [
+        {
+          "node": "purpose",
+          "choice": "logger",
+          "label": "Логгер/монитор: записывает сигналы и события"
+        },
+        {
+          "node": "log_source",
+          "choice": "can",
+          "label": "Кадры CAN"
+        },
+        {
+          "node": "log_time",
+          "choice": "periodic",
+          "label": "Периодически по периоду"
+        },
+        {
+          "node": "environment",
+          "choice": "auto",
+          "label": "Автомобиль"
+        },
+        {
+          "node": "power_source",
+          "choice": "dc12",
+          "label": "Бортсеть/блок 12 В"
+        },
+        {
+          "node": "safety",
+          "choice": "harmless",
+          "label": "Ничего серьёзного: сигнал/индикация"
+        },
+        {
+          "node": "timing",
+          "choice": "normal",
+          "label": "Обычный контур"
+        },
+        {
+          "node": "communication",
+          "choice": "uart",
+          "label": "UART: команды и/или телеметрия"
+        },
+        {
+          "node": "human",
+          "choice": "led_only",
+          "label": "Только LED индикация"
+        },
+        {
+          "node": "storage_need",
+          "choice": "data_log",
+          "label": "Данные/лог измерений"
+        }
+      ],
+      "bricks": {
+        "state_machine": {
+          "approved": 0,
+          "rejected": []
+        },
+        "logger": {
+          "approved": 0,
+          "rejected": []
+        },
+        "can": {
+          "approved": 0,
+          "rejected": []
+        },
+        "protection_interlock": {
+          "approved": 0,
+          "rejected": []
+        },
+        "power_input": {
+          "approved": 0,
+          "rejected": []
+        },
+        "watchdog_safety": {
+          "approved": 0,
+          "rejected": []
+        },
+        "diagnostics": {
+          "approved": 0,
+          "rejected": []
+        },
+        "uart": {
+          "approved": 0,
+          "rejected": []
+        },
+        "hmi": {
+          "approved": 0,
+          "rejected": []
+        },
+        "storage": {
+          "approved": 0,
+          "rejected": []
+        }
+      },
+      "params": {
+        "can_baud": {
+          "value": 500000,
+          "unit": "бод",
+          "question": "Скорость CAN?"
+        },
+        "can_ids": {
+          "value": 20,
+          "unit": "шт",
+          "question": "Сколько ID принимаем?"
+        },
+        "log_period_ms": {
+          "value": 100,
+          "unit": "мс",
+          "question": "Период записи?"
+        },
+        "log_days": {
+          "value": 30.0,
+          "unit": "сут",
+          "question": "Глубина журнала?"
+        },
+        "env_temp_min_c": {
+          "value": -20.0,
+          "unit": "°C",
+          "question": "Температура среды минимум?"
+        },
+        "env_temp_max_c": {
+          "value": 60.0,
+          "unit": "°C",
+          "question": "Температура среды максимум?"
+        },
+        "supply_min_v": {
+          "value": 9.0,
+          "unit": "В",
+          "question": "Питание минимум?"
+        },
+        "supply_max_v": {
+          "value": 16.0,
+          "unit": "В",
+          "question": "Питание максимум?"
+        },
+        "logic_current_ma": {
+          "value": 150.0,
+          "unit": "мА",
+          "question": "Ток логики максимум?"
+        },
+        "fault_time_ms": {
+          "value": 1000,
+          "unit": "мс",
+          "question": "Отключение аварии за?"
+        },
+        "control_period_ms": {
+          "value": 100,
+          "unit": "мс",
+          "question": "Период управления?"
+        },
+        "uart_baud": {
+          "value": 115200,
+          "unit": "бод",
+          "question": "Скорость UART?"
+        },
+        "link_timeout_ms": {
+          "value": 5000,
+          "unit": "мс",
+          "question": "Потеря связи дольше — безопасное состояние?"
+        }
+      },
+      "blockers": [],
+      "notes": [],
+      "history": [],
+      "done": false
+    },
+    {
+      "version": "mk-coder-tree 1.6 v30-joint-decisions (2026-12-29)",
+      "title": "CAN-логгер",
+      "queue": [
+        {
+          "type": "node",
+          "id": "update_need"
+        },
+        {
+          "type": "node",
+          "id": "diagnostics_level"
+        },
+        {
+          "type": "node",
+          "id": "pwm_command_source"
+        },
+        {
+          "type": "node",
+          "id": "diagnostics_writer"
+        },
+        {
+          "type": "node",
+          "id": "acceptance"
+        }
+      ],
+      "path": [
+        {
+          "node": "purpose",
+          "choice": "logger",
+          "label": "Логгер/монитор: записывает сигналы и события"
+        },
+        {
+          "node": "log_source",
+          "choice": "can",
+          "label": "Кадры CAN"
+        },
+        {
+          "node": "log_time",
+          "choice": "periodic",
+          "label": "Периодически по периоду"
+        },
+        {
+          "node": "environment",
+          "choice": "auto",
+          "label": "Автомобиль"
+        },
+        {
+          "node": "power_source",
+          "choice": "dc12",
+          "label": "Бортсеть/блок 12 В"
+        },
+        {
+          "node": "safety",
+          "choice": "harmless",
+          "label": "Ничего серьёзного: сигнал/индикация"
+        },
+        {
+          "node": "timing",
+          "choice": "normal",
+          "label": "Обычный контур"
+        },
+        {
+          "node": "communication",
+          "choice": "uart",
+          "label": "UART: команды и/или телеметрия"
+        },
+        {
+          "node": "human",
+          "choice": "led_only",
+          "label": "Только LED индикация"
+        },
+        {
+          "node": "storage_need",
+          "choice": "data_log",
+          "label": "Данные/лог измерений"
+        }
+      ],
+      "bricks": {
+        "state_machine": {
+          "approved": 0,
+          "rejected": []
+        },
+        "logger": {
+          "approved": 0,
+          "rejected": []
+        },
+        "can": {
+          "approved": 0,
+          "rejected": []
+        },
+        "protection_interlock": {
+          "approved": 0,
+          "rejected": []
+        },
+        "power_input": {
+          "approved": 0,
+          "rejected": []
+        },
+        "watchdog_safety": {
+          "approved": 0,
+          "rejected": []
+        },
+        "diagnostics": {
+          "approved": 0,
+          "rejected": []
+        },
+        "uart": {
+          "approved": 0,
+          "rejected": []
+        },
+        "hmi": {
+          "approved": 0,
+          "rejected": []
+        },
+        "storage": {
+          "approved": 0,
+          "rejected": []
+        }
+      },
+      "params": {
+        "can_baud": {
+          "value": 500000,
+          "unit": "бод",
+          "question": "Скорость CAN?"
+        },
+        "can_ids": {
+          "value": 20,
+          "unit": "шт",
+          "question": "Сколько ID принимаем?"
+        },
+        "log_period_ms": {
+          "value": 100,
+          "unit": "мс",
+          "question": "Период записи?"
+        },
+        "log_days": {
+          "value": 30.0,
+          "unit": "сут",
+          "question": "Глубина журнала?"
+        },
+        "env_temp_min_c": {
+          "value": -20.0,
+          "unit": "°C",
+          "question": "Температура среды минимум?"
+        },
+        "env_temp_max_c": {
+          "value": 60.0,
+          "unit": "°C",
+          "question": "Температура среды максимум?"
+        },
+        "supply_min_v": {
+          "value": 9.0,
+          "unit": "В",
+          "question": "Питание минимум?"
+        },
+        "supply_max_v": {
+          "value": 16.0,
+          "unit": "В",
+          "question": "Питание максимум?"
+        },
+        "logic_current_ma": {
+          "value": 150.0,
+          "unit": "мА",
+          "question": "Ток логики максимум?"
+        },
+        "fault_time_ms": {
+          "value": 1000,
+          "unit": "мс",
+          "question": "Отключение аварии за?"
+        },
+        "control_period_ms": {
+          "value": 100,
+          "unit": "мс",
+          "question": "Период управления?"
+        },
+        "uart_baud": {
+          "value": 115200,
+          "unit": "бод",
+          "question": "Скорость UART?"
+        },
+        "link_timeout_ms": {
+          "value": 5000,
+          "unit": "мс",
+          "question": "Потеря связи дольше — безопасное состояние?"
+        },
+        "log_records": {
+          "value": 100000,
+          "unit": "шт",
+          "question": "Записей хранить?"
+        }
+      },
+      "blockers": [],
+      "notes": [],
+      "history": [],
+      "done": false
+    },
+    {
+      "version": "mk-coder-tree 1.6 v30-joint-decisions (2026-12-29)",
+      "title": "CAN-логгер",
+      "queue": [
+        {
+          "type": "node",
+          "id": "diagnostics_level"
+        },
+        {
+          "type": "node",
+          "id": "pwm_command_source"
+        },
+        {
+          "type": "node",
+          "id": "diagnostics_writer"
+        },
+        {
+          "type": "node",
+          "id": "acceptance"
+        }
+      ],
+      "path": [
+        {
+          "node": "purpose",
+          "choice": "logger",
+          "label": "Логгер/монитор: записывает сигналы и события"
+        },
+        {
+          "node": "log_source",
+          "choice": "can",
+          "label": "Кадры CAN"
+        },
+        {
+          "node": "log_time",
+          "choice": "periodic",
+          "label": "Периодически по периоду"
+        },
+        {
+          "node": "environment",
+          "choice": "auto",
+          "label": "Автомобиль"
+        },
+        {
+          "node": "power_source",
+          "choice": "dc12",
+          "label": "Бортсеть/блок 12 В"
+        },
+        {
+          "node": "safety",
+          "choice": "harmless",
+          "label": "Ничего серьёзного: сигнал/индикация"
+        },
+        {
+          "node": "timing",
+          "choice": "normal",
+          "label": "Обычный контур"
+        },
+        {
+          "node": "communication",
+          "choice": "uart",
+          "label": "UART: команды и/или телеметрия"
+        },
+        {
+          "node": "human",
+          "choice": "led_only",
+          "label": "Только LED индикация"
+        },
+        {
+          "node": "storage_need",
+          "choice": "data_log",
+          "label": "Данные/лог измерений"
+        },
+        {
+          "node": "update_need",
+          "choice": "programmer",
+          "label": "Только программатором на столе"
+        }
+      ],
+      "bricks": {
+        "state_machine": {
+          "approved": 0,
+          "rejected": []
+        },
+        "logger": {
+          "approved": 0,
+          "rejected": []
+        },
+        "can": {
+          "approved": 0,
+          "rejected": []
+        },
+        "protection_interlock": {
+          "approved": 0,
+          "rejected": []
+        },
+        "power_input": {
+          "approved": 0,
+          "rejected": []
+        },
+        "watchdog_safety": {
+          "approved": 0,
+          "rejected": []
+        },
+        "diagnostics": {
+          "approved": 0,
+          "rejected": []
+        },
+        "uart": {
+          "approved": 0,
+          "rejected": []
+        },
+        "hmi": {
+          "approved": 0,
+          "rejected": []
+        },
+        "storage": {
+          "approved": 0,
+          "rejected": []
+        }
+      },
+      "params": {
+        "can_baud": {
+          "value": 500000,
+          "unit": "бод",
+          "question": "Скорость CAN?"
+        },
+        "can_ids": {
+          "value": 20,
+          "unit": "шт",
+          "question": "Сколько ID принимаем?"
+        },
+        "log_period_ms": {
+          "value": 100,
+          "unit": "мс",
+          "question": "Период записи?"
+        },
+        "log_days": {
+          "value": 30.0,
+          "unit": "сут",
+          "question": "Глубина журнала?"
+        },
+        "env_temp_min_c": {
+          "value": -20.0,
+          "unit": "°C",
+          "question": "Температура среды минимум?"
+        },
+        "env_temp_max_c": {
+          "value": 60.0,
+          "unit": "°C",
+          "question": "Температура среды максимум?"
+        },
+        "supply_min_v": {
+          "value": 9.0,
+          "unit": "В",
+          "question": "Питание минимум?"
+        },
+        "supply_max_v": {
+          "value": 16.0,
+          "unit": "В",
+          "question": "Питание максимум?"
+        },
+        "logic_current_ma": {
+          "value": 150.0,
+          "unit": "мА",
+          "question": "Ток логики максимум?"
+        },
+        "fault_time_ms": {
+          "value": 1000,
+          "unit": "мс",
+          "question": "Отключение аварии за?"
+        },
+        "control_period_ms": {
+          "value": 100,
+          "unit": "мс",
+          "question": "Период управления?"
+        },
+        "uart_baud": {
+          "value": 115200,
+          "unit": "бод",
+          "question": "Скорость UART?"
+        },
+        "link_timeout_ms": {
+          "value": 5000,
+          "unit": "мс",
+          "question": "Потеря связи дольше — безопасное состояние?"
+        },
+        "log_records": {
+          "value": 100000,
+          "unit": "шт",
+          "question": "Записей хранить?"
+        }
+      },
+      "blockers": [],
+      "notes": [],
+      "history": [],
+      "done": false
+    },
+    {
+      "version": "mk-coder-tree 1.6 v30-joint-decisions (2026-12-29)",
+      "title": "CAN-логгер",
+      "queue": [
+        {
+          "type": "node",
+          "id": "pwm_command_source"
+        },
+        {
+          "type": "node",
+          "id": "diagnostics_writer"
+        },
+        {
+          "type": "node",
+          "id": "acceptance"
+        }
+      ],
+      "path": [
+        {
+          "node": "purpose",
+          "choice": "logger",
+          "label": "Логгер/монитор: записывает сигналы и события"
+        },
+        {
+          "node": "log_source",
+          "choice": "can",
+          "label": "Кадры CAN"
+        },
+        {
+          "node": "log_time",
+          "choice": "periodic",
+          "label": "Периодически по периоду"
+        },
+        {
+          "node": "environment",
+          "choice": "auto",
+          "label": "Автомобиль"
+        },
+        {
+          "node": "power_source",
+          "choice": "dc12",
+          "label": "Бортсеть/блок 12 В"
+        },
+        {
+          "node": "safety",
+          "choice": "harmless",
+          "label": "Ничего серьёзного: сигнал/индикация"
+        },
+        {
+          "node": "timing",
+          "choice": "normal",
+          "label": "Обычный контур"
+        },
+        {
+          "node": "communication",
+          "choice": "uart",
+          "label": "UART: команды и/или телеметрия"
+        },
+        {
+          "node": "human",
+          "choice": "led_only",
+          "label": "Только LED индикация"
+        },
+        {
+          "node": "storage_need",
+          "choice": "data_log",
+          "label": "Данные/лог измерений"
+        },
+        {
+          "node": "update_need",
+          "choice": "programmer",
+          "label": "Только программатором на столе"
+        },
+        {
+          "node": "diagnostics_level",
+          "choice": "journal",
+          "label": "Журнал аварий в хранении"
+        }
+      ],
+      "bricks": {
+        "state_machine": {
+          "approved": 0,
+          "rejected": []
+        },
+        "logger": {
+          "approved": 0,
+          "rejected": []
+        },
+        "can": {
+          "approved": 0,
+          "rejected": []
+        },
+        "protection_interlock": {
+          "approved": 0,
+          "rejected": []
+        },
+        "power_input": {
+          "approved": 0,
+          "rejected": []
+        },
+        "watchdog_safety": {
+          "approved": 0,
+          "rejected": []
+        },
+        "diagnostics": {
+          "approved": 0,
+          "rejected": []
+        },
+        "uart": {
+          "approved": 0,
+          "rejected": []
+        },
+        "hmi": {
+          "approved": 0,
+          "rejected": []
+        },
+        "storage": {
+          "approved": 0,
+          "rejected": []
+        }
+      },
+      "params": {
+        "can_baud": {
+          "value": 500000,
+          "unit": "бод",
+          "question": "Скорость CAN?"
+        },
+        "can_ids": {
+          "value": 20,
+          "unit": "шт",
+          "question": "Сколько ID принимаем?"
+        },
+        "log_period_ms": {
+          "value": 100,
+          "unit": "мс",
+          "question": "Период записи?"
+        },
+        "log_days": {
+          "value": 30.0,
+          "unit": "сут",
+          "question": "Глубина журнала?"
+        },
+        "env_temp_min_c": {
+          "value": -20.0,
+          "unit": "°C",
+          "question": "Температура среды минимум?"
+        },
+        "env_temp_max_c": {
+          "value": 60.0,
+          "unit": "°C",
+          "question": "Температура среды максимум?"
+        },
+        "supply_min_v": {
+          "value": 9.0,
+          "unit": "В",
+          "question": "Питание минимум?"
+        },
+        "supply_max_v": {
+          "value": 16.0,
+          "unit": "В",
+          "question": "Питание максимум?"
+        },
+        "logic_current_ma": {
+          "value": 150.0,
+          "unit": "мА",
+          "question": "Ток логики максимум?"
+        },
+        "fault_time_ms": {
+          "value": 1000,
+          "unit": "мс",
+          "question": "Отключение аварии за?"
+        },
+        "control_period_ms": {
+          "value": 100,
+          "unit": "мс",
+          "question": "Период управления?"
+        },
+        "uart_baud": {
+          "value": 115200,
+          "unit": "бод",
+          "question": "Скорость UART?"
+        },
+        "link_timeout_ms": {
+          "value": 5000,
+          "unit": "мс",
+          "question": "Потеря связи дольше — безопасное состояние?"
+        },
+        "log_records": {
+          "value": 100000,
+          "unit": "шт",
+          "question": "Записей хранить?"
+        }
+      },
+      "blockers": [],
+      "notes": [],
+      "history": [],
+      "done": false
+    },
+    {
+      "version": "mk-coder-tree 1.6 v30-joint-decisions (2026-12-29)",
+      "title": "CAN-логгер",
+      "queue": [
+        {
+          "type": "node",
+          "id": "diagnostics_writer"
+        },
+        {
+          "type": "node",
+          "id": "acceptance"
+        }
+      ],
+      "path": [
+        {
+          "node": "purpose",
+          "choice": "logger",
+          "label": "Логгер/монитор: записывает сигналы и события"
+        },
+        {
+          "node": "log_source",
+          "choice": "can",
+          "label": "Кадры CAN"
+        },
+        {
+          "node": "log_time",
+          "choice": "periodic",
+          "label": "Периодически по периоду"
+        },
+        {
+          "node": "environment",
+          "choice": "auto",
+          "label": "Автомобиль"
+        },
+        {
+          "node": "power_source",
+          "choice": "dc12",
+          "label": "Бортсеть/блок 12 В"
+        },
+        {
+          "node": "safety",
+          "choice": "harmless",
+          "label": "Ничего серьёзного: сигнал/индикация"
+        },
+        {
+          "node": "timing",
+          "choice": "normal",
+          "label": "Обычный контур"
+        },
+        {
+          "node": "communication",
+          "choice": "uart",
+          "label": "UART: команды и/или телеметрия"
+        },
+        {
+          "node": "human",
+          "choice": "led_only",
+          "label": "Только LED индикация"
+        },
+        {
+          "node": "storage_need",
+          "choice": "data_log",
+          "label": "Данные/лог измерений"
+        },
+        {
+          "node": "update_need",
+          "choice": "programmer",
+          "label": "Только программатором на столе"
+        },
+        {
+          "node": "diagnostics_level",
+          "choice": "journal",
+          "label": "Журнал аварий в хранении"
+        },
+        {
+          "node": "pwm_command_source",
+          "choice": "not_applicable",
+          "label": "PWM в проекте нет"
+        }
+      ],
+      "bricks": {
+        "state_machine": {
+          "approved": 0,
+          "rejected": []
+        },
+        "logger": {
+          "approved": 0,
+          "rejected": []
+        },
+        "can": {
+          "approved": 0,
+          "rejected": []
+        },
+        "protection_interlock": {
+          "approved": 0,
+          "rejected": []
+        },
+        "power_input": {
+          "approved": 0,
+          "rejected": []
+        },
+        "watchdog_safety": {
+          "approved": 0,
+          "rejected": []
+        },
+        "diagnostics": {
+          "approved": 0,
+          "rejected": []
+        },
+        "uart": {
+          "approved": 0,
+          "rejected": []
+        },
+        "hmi": {
+          "approved": 0,
+          "rejected": []
+        },
+        "storage": {
+          "approved": 0,
+          "rejected": []
+        }
+      },
+      "params": {
+        "can_baud": {
+          "value": 500000,
+          "unit": "бод",
+          "question": "Скорость CAN?"
+        },
+        "can_ids": {
+          "value": 20,
+          "unit": "шт",
+          "question": "Сколько ID принимаем?"
+        },
+        "log_period_ms": {
+          "value": 100,
+          "unit": "мс",
+          "question": "Период записи?"
+        },
+        "log_days": {
+          "value": 30.0,
+          "unit": "сут",
+          "question": "Глубина журнала?"
+        },
+        "env_temp_min_c": {
+          "value": -20.0,
+          "unit": "°C",
+          "question": "Температура среды минимум?"
+        },
+        "env_temp_max_c": {
+          "value": 60.0,
+          "unit": "°C",
+          "question": "Температура среды максимум?"
+        },
+        "supply_min_v": {
+          "value": 9.0,
+          "unit": "В",
+          "question": "Питание минимум?"
+        },
+        "supply_max_v": {
+          "value": 16.0,
+          "unit": "В",
+          "question": "Питание максимум?"
+        },
+        "logic_current_ma": {
+          "value": 150.0,
+          "unit": "мА",
+          "question": "Ток логики максимум?"
+        },
+        "fault_time_ms": {
+          "value": 1000,
+          "unit": "мс",
+          "question": "Отключение аварии за?"
+        },
+        "control_period_ms": {
+          "value": 100,
+          "unit": "мс",
+          "question": "Период управления?"
+        },
+        "uart_baud": {
+          "value": 115200,
+          "unit": "бод",
+          "question": "Скорость UART?"
+        },
+        "link_timeout_ms": {
+          "value": 5000,
+          "unit": "мс",
+          "question": "Потеря связи дольше — безопасное состояние?"
+        },
+        "log_records": {
+          "value": 100000,
+          "unit": "шт",
+          "question": "Записей хранить?"
+        }
+      },
+      "blockers": [],
+      "notes": [],
+      "history": [],
+      "done": false
+    },
+    {
+      "version": "mk-coder-tree 1.6 v30-joint-decisions (2026-12-29)",
+      "title": "CAN-логгер",
+      "queue": [
+        {
+          "type": "node",
+          "id": "acceptance"
+        }
+      ],
+      "path": [
+        {
+          "node": "purpose",
+          "choice": "logger",
+          "label": "Логгер/монитор: записывает сигналы и события"
+        },
+        {
+          "node": "log_source",
+          "choice": "can",
+          "label": "Кадры CAN"
+        },
+        {
+          "node": "log_time",
+          "choice": "periodic",
+          "label": "Периодически по периоду"
+        },
+        {
+          "node": "environment",
+          "choice": "auto",
+          "label": "Автомобиль"
+        },
+        {
+          "node": "power_source",
+          "choice": "dc12",
+          "label": "Бортсеть/блок 12 В"
+        },
+        {
+          "node": "safety",
+          "choice": "harmless",
+          "label": "Ничего серьёзного: сигнал/индикация"
+        },
+        {
+          "node": "timing",
+          "choice": "normal",
+          "label": "Обычный контур"
+        },
+        {
+          "node": "communication",
+          "choice": "uart",
+          "label": "UART: команды и/или телеметрия"
+        },
+        {
+          "node": "human",
+          "choice": "led_only",
+          "label": "Только LED индикация"
+        },
+        {
+          "node": "storage_need",
+          "choice": "data_log",
+          "label": "Данные/лог измерений"
+        },
+        {
+          "node": "update_need",
+          "choice": "programmer",
+          "label": "Только программатором на столе"
+        },
+        {
+          "node": "diagnostics_level",
+          "choice": "journal",
+          "label": "Журнал аварий в хранении"
+        },
+        {
+          "node": "pwm_command_source",
+          "choice": "not_applicable",
+          "label": "PWM в проекте нет"
+        },
+        {
+          "node": "diagnostics_writer",
+          "choice": "app",
+          "label": "Только App: авария, reset и смена состояния"
+        }
+      ],
+      "bricks": {
+        "state_machine": {
+          "approved": 0,
+          "rejected": []
+        },
+        "logger": {
+          "approved": 0,
+          "rejected": []
+        },
+        "can": {
+          "approved": 0,
+          "rejected": []
+        },
+        "protection_interlock": {
+          "approved": 0,
+          "rejected": []
+        },
+        "power_input": {
+          "approved": 0,
+          "rejected": []
+        },
+        "watchdog_safety": {
+          "approved": 0,
+          "rejected": []
+        },
+        "diagnostics": {
+          "approved": 0,
+          "rejected": []
+        },
+        "uart": {
+          "approved": 0,
+          "rejected": []
+        },
+        "hmi": {
+          "approved": 0,
+          "rejected": []
+        },
+        "storage": {
+          "approved": 0,
+          "rejected": []
+        }
+      },
+      "params": {
+        "can_baud": {
+          "value": 500000,
+          "unit": "бод",
+          "question": "Скорость CAN?"
+        },
+        "can_ids": {
+          "value": 20,
+          "unit": "шт",
+          "question": "Сколько ID принимаем?"
+        },
+        "log_period_ms": {
+          "value": 100,
+          "unit": "мс",
+          "question": "Период записи?"
+        },
+        "log_days": {
+          "value": 30.0,
+          "unit": "сут",
+          "question": "Глубина журнала?"
+        },
+        "env_temp_min_c": {
+          "value": -20.0,
+          "unit": "°C",
+          "question": "Температура среды минимум?"
+        },
+        "env_temp_max_c": {
+          "value": 60.0,
+          "unit": "°C",
+          "question": "Температура среды максимум?"
+        },
+        "supply_min_v": {
+          "value": 9.0,
+          "unit": "В",
+          "question": "Питание минимум?"
+        },
+        "supply_max_v": {
+          "value": 16.0,
+          "unit": "В",
+          "question": "Питание максимум?"
+        },
+        "logic_current_ma": {
+          "value": 150.0,
+          "unit": "мА",
+          "question": "Ток логики максимум?"
+        },
+        "fault_time_ms": {
+          "value": 1000,
+          "unit": "мс",
+          "question": "Отключение аварии за?"
+        },
+        "control_period_ms": {
+          "value": 100,
+          "unit": "мс",
+          "question": "Период управления?"
+        },
+        "uart_baud": {
+          "value": 115200,
+          "unit": "бод",
+          "question": "Скорость UART?"
+        },
+        "link_timeout_ms": {
+          "value": 5000,
+          "unit": "мс",
+          "question": "Потеря связи дольше — безопасное состояние?"
+        },
+        "log_records": {
+          "value": 100000,
+          "unit": "шт",
+          "question": "Записей хранить?"
+        }
+      },
+      "blockers": [],
+      "notes": [],
+      "history": [],
+      "done": false
+    },
+    {
+      "version": "mk-coder-tree 1.6 v30-joint-decisions (2026-12-29)",
+      "title": "CAN-логгер",
+      "queue": [
+        {
+          "type": "param",
+          "spec": {
+            "key": "accept_fault_ms",
+            "question": "Аварию на стенде доказать отключением за?",
+            "unit": "мс",
+            "min": 1,
+            "max": 60000,
+            "integer": true
+          },
+          "source": "acceptance"
+        }
+      ],
+      "path": [
+        {
+          "node": "purpose",
+          "choice": "logger",
+          "label": "Логгер/монитор: записывает сигналы и события"
+        },
+        {
+          "node": "log_source",
+          "choice": "can",
+          "label": "Кадры CAN"
+        },
+        {
+          "node": "log_time",
+          "choice": "periodic",
+          "label": "Периодически по периоду"
+        },
+        {
+          "node": "environment",
+          "choice": "auto",
+          "label": "Автомобиль"
+        },
+        {
+          "node": "power_source",
+          "choice": "dc12",
+          "label": "Бортсеть/блок 12 В"
+        },
+        {
+          "node": "safety",
+          "choice": "harmless",
+          "label": "Ничего серьёзного: сигнал/индикация"
+        },
+        {
+          "node": "timing",
+          "choice": "normal",
+          "label": "Обычный контур"
+        },
+        {
+          "node": "communication",
+          "choice": "uart",
+          "label": "UART: команды и/или телеметрия"
+        },
+        {
+          "node": "human",
+          "choice": "led_only",
+          "label": "Только LED индикация"
+        },
+        {
+          "node": "storage_need",
+          "choice": "data_log",
+          "label": "Данные/лог измерений"
+        },
+        {
+          "node": "update_need",
+          "choice": "programmer",
+          "label": "Только программатором на столе"
+        },
+        {
+          "node": "diagnostics_level",
+          "choice": "journal",
+          "label": "Журнал аварий в хранении"
+        },
+        {
+          "node": "pwm_command_source",
+          "choice": "not_applicable",
+          "label": "PWM в проекте нет"
+        },
+        {
+          "node": "diagnostics_writer",
+          "choice": "app",
+          "label": "Только App: авария, reset и смена состояния"
+        },
+        {
+          "node": "acceptance",
+          "choice": "host_bench",
+          "label": "Host-тесты + стенд с замерами"
+        }
+      ],
+      "bricks": {
+        "state_machine": {
+          "approved": 0,
+          "rejected": []
+        },
+        "logger": {
+          "approved": 0,
+          "rejected": []
+        },
+        "can": {
+          "approved": 0,
+          "rejected": []
+        },
+        "protection_interlock": {
+          "approved": 0,
+          "rejected": []
+        },
+        "power_input": {
+          "approved": 0,
+          "rejected": []
+        },
+        "watchdog_safety": {
+          "approved": 0,
+          "rejected": []
+        },
+        "diagnostics": {
+          "approved": 0,
+          "rejected": []
+        },
+        "uart": {
+          "approved": 0,
+          "rejected": []
+        },
+        "hmi": {
+          "approved": 0,
+          "rejected": []
+        },
+        "storage": {
+          "approved": 0,
+          "rejected": []
+        }
+      },
+      "params": {
+        "can_baud": {
+          "value": 500000,
+          "unit": "бод",
+          "question": "Скорость CAN?"
+        },
+        "can_ids": {
+          "value": 20,
+          "unit": "шт",
+          "question": "Сколько ID принимаем?"
+        },
+        "log_period_ms": {
+          "value": 100,
+          "unit": "мс",
+          "question": "Период записи?"
+        },
+        "log_days": {
+          "value": 30.0,
+          "unit": "сут",
+          "question": "Глубина журнала?"
+        },
+        "env_temp_min_c": {
+          "value": -20.0,
+          "unit": "°C",
+          "question": "Температура среды минимум?"
+        },
+        "env_temp_max_c": {
+          "value": 60.0,
+          "unit": "°C",
+          "question": "Температура среды максимум?"
+        },
+        "supply_min_v": {
+          "value": 9.0,
+          "unit": "В",
+          "question": "Питание минимум?"
+        },
+        "supply_max_v": {
+          "value": 16.0,
+          "unit": "В",
+          "question": "Питание максимум?"
+        },
+        "logic_current_ma": {
+          "value": 150.0,
+          "unit": "мА",
+          "question": "Ток логики максимум?"
+        },
+        "fault_time_ms": {
+          "value": 1000,
+          "unit": "мс",
+          "question": "Отключение аварии за?"
+        },
+        "control_period_ms": {
+          "value": 100,
+          "unit": "мс",
+          "question": "Период управления?"
+        },
+        "uart_baud": {
+          "value": 115200,
+          "unit": "бод",
+          "question": "Скорость UART?"
+        },
+        "link_timeout_ms": {
+          "value": 5000,
+          "unit": "мс",
+          "question": "Потеря связи дольше — безопасное состояние?"
+        },
+        "log_records": {
+          "value": 100000,
+          "unit": "шт",
+          "question": "Записей хранить?"
+        }
+      },
+      "blockers": [],
+      "notes": [],
+      "history": [],
+      "done": false
+    }
+  ],
+  "done": true
+}

@@ -1,0 +1,50 @@
+{
+  "state_machine": {
+    "approved_variant": "Таблица состояний и переходов",
+    "rejected": []
+  },
+  "pwm_output": {
+    "approved_variant": "PWM с разрешением по периоду таймера",
+    "rejected": []
+  },
+  "adc_sensor": {
+    "approved_variant": "ADC с опорным напряжением от питания",
+    "rejected": []
+  },
+  "filter_tau": {
+    "approved_variant": "Экспоненциальный фильтр первого порядка",
+    "rejected": []
+  },
+  "protection_interlock": {
+    "approved_variant": "Программная защита быстрым каналом",
+    "rejected": []
+  },
+  "power_input": {
+    "approved_variant": "Линейный стабилизатор логики",
+    "rejected": []
+  },
+  "watchdog_safety": {
+    "approved_variant": "Внутренний watchdog МК",
+    "rejected": []
+  },
+  "diagnostics": {
+    "approved_variant": "Код причины + счётчик в памяти",
+    "rejected": []
+  },
+  "uart": {
+    "approved_variant": "Текстовый протокол с CRC",
+    "rejected": []
+  },
+  "hmi": {
+    "approved_variant": "Кнопка + LED состояния/аварии",
+    "rejected": []
+  },
+  "digital_input": {
+    "approved_variant": "Опрос по периоду управления",
+    "rejected": []
+  },
+  "storage": {
+    "approved_variant": "Внутренняя flash с двумя копиями и CRC",
+    "rejected": []
+  }
+}
