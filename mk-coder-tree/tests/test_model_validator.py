@@ -563,6 +563,8 @@ class ArchitectureFirstTest(unittest.TestCase):
         self.assertNotIn("PREVIOUS_BAD_CODE_MARKER", prompt)
         self.assertNotIn("ARCHITECTURE_MARKER", prompt)
         self.assertIn("RUN при stop_request -> IDLE", prompt)
+        self.assertIn("CONFIRM без confirm удерживается", prompt)
+        self.assertNotIn("CONFIRM без confirm или при stop_request -> IDLE", prompt)
         self.assertIn("только ПОСЛЕ switch", prompt)
         self.assertLess(len(prompt), 6000)
 

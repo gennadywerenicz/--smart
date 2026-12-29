@@ -583,7 +583,7 @@ def file_errors(path, code, planned_paths):
                 x in confirm_case for x in ("confirm", "valid", "power_good", "command_valid", "fault", "stop_request")):
             errs.append("CONFIRM->RUN без confirm/valid/power_good/command_valid/!fault/!stop_request")
         if not _transition_to(confirm_case, "STATE_IDLE"):
-            errs.append("CONFIRM не возвращается в IDLE без confirm или при stop_request")
+            errs.append("CONFIRM не возвращается в IDLE при stop_request")
         run = cases.get("STATE_RUN", "")
         if not _transition_to(run, "STATE_FAULT"):
             errs.append("RUN не уходит в FAULT при аварии/недостоверном входе")

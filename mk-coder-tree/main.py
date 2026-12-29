@@ -1115,7 +1115,7 @@ def _repair_contract_lines(item):
             "Переходы: OFF->IDLE только valid && power_good && command_valid && !fault; "
             "IDLE->CONFIRM только start_request при тех же условиях; "
             "CONFIRM->RUN только confirm при тех же условиях и без stop_request; "
-            "CONFIRM без confirm или при stop_request -> IDLE; "
+            "CONFIRM без confirm удерживается; при stop_request -> IDLE; при fault/!valid/!power_good/!command_valid -> FAULT; "
             "RUN при stop_request -> IDLE; "
             "RUN при fault || !valid || !power_good || !command_valid -> FAULT; "
             "FAULT->OFF только reset_request && valid && power_good && !fault.",
@@ -1205,12 +1205,12 @@ def _file_prompt(state, item, accepted, planned, errors=None, previous=None,
         if item["brick"] == "state_machine":
             lines += [
                 "Заголовок App/state_machine.h задала система: используй только state_machine_inputs_t/state_machine_outputs_t из него, коды command=0x01/0x02 не выдумывай.",
-                "Таблица переходов обязательна: OFF->IDLE только valid && power_good && command_valid && !fault; IDLE->CONFIRM только start_request при тех же условиях; CONFIRM->RUN только confirm при тех же условиях и без stop_request; CONFIRM без confirm или при stop_request -> IDLE; RUN при stop_request -> IDLE; RUN при fault || !valid || !power_good || !command_valid -> FAULT; FAULT->OFF только reset_request && valid && power_good && !fault; иначе FAULT держать.",
+                "Таблица переходов обязательна: OFF->IDLE только valid && power_good && command_valid && !fault; IDLE->CONFIRM только start_request при тех же условиях; CONFIRM->RUN только confirm при тех же условиях и без stop_request; CONFIRM без confirm удерживается, при stop_request -> IDLE, при fault || !valid || !power_good || !command_valid -> FAULT; RUN при stop_request -> IDLE; RUN при fault || !valid || !power_good || !command_valid -> FAULT; FAULT->OFF только reset_request && valid && power_good && !fault; иначе FAULT держать.",
                 "IDLE напрямую в RUN запрещён. OFF сам в IDLE без valid/power_good запрещён. FAULT по таймеру, command или confirm не сбрасывать.",
                 "state_machine_update не вызывать рекурсивно из helper-функций. Board/HMI из state_machine.c не вызывать: это чистая логика, индикация в App.",
                 "output_enabled можно задать один раз в конце как outputs->output_enabled = (current_state == STATE_RUN); это считается заданием во всех ветках.",
                 "outputs->state и outputs->output_enabled задавай ПОСЛЕ switch, иначе выход отстанет от нового состояния на один вызов.",
-                "Условие CONFIRM->RUN перепиши дословно: inputs.confirm && inputs.valid && inputs.power_good && inputs.command_valid && !inputs.fault && !inputs.stop_request. Если условие ложно, CONFIRM возвращается в STATE_IDLE.",
+                "Условие CONFIRM->RUN перепиши дословно: inputs.confirm && inputs.valid && inputs.power_good && inputs.command_valid && !inputs.fault && !inputs.stop_request. Если confirm нет, а входы живые и stop нет, CONFIRM удерживается и ждёт confirm; stop возвращает в STATE_IDLE, авария/недостоверный вход уводит в STATE_FAULT.",
                 "Нужны state_machine_init, state_machine_update, state_machine_get_state. Начальное состояние STATE_OFF.",
             ]
         elif item["brick"] == "pwm_output":
@@ -1531,6 +1531,9 @@ def cmd_run_model_files(directory, model="qwen2.5-coder:7b", predict=None, ctx=N
                 code = modelcheck.normalize_code(path, code, planned)
                 salvage_errors = _candidate_errors(
                     path, code, accepted, sorted(accepted) + [path])
+                if salvage_errors:
+                    print("Ранее отклонённый вариант %s не принят: %s"
+                          % (os.path.basename(candidate), salvage_errors[0]))
                 if not salvage_errors:
                     full = os.path.join(root, path)
                     os.makedirs(os.path.dirname(full), exist_ok=True)
