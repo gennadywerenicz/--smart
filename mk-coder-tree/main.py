@@ -1220,7 +1220,9 @@ def _architecture_prompt(state, directory, planned, errors=None, previous=None):
         "Обязательные разделы ровно: Дерево файлов; Модули; Интерфейсы и стыки; Поток данных и состояний; Расчёты и ТАУ; Тесты; Границы системы.",
         "Назови каждый кирпич по его id и каждый планируемый файл по полному пути.",
         "Для каждого модуля: ответственность, входы, выходы, безопасное состояние и тест.",
-        "Стыки реши явно: pwm_command_source и diagnostics_writer, если эти кирпичи есть.",
+        "Стыки реши явно: pwm_command_source и diagnostics_writer, если эти кирпичи есть; перепиши само решение из ТЗ, а не только название стыка.",
+        "Если есть state_machine, распиши OFF/IDLE/CONFIRM/RUN/FAULT и безопасное состояние: выход запрещён вне RUN.",
+        "В расчётах используй главные цифры ТЗ ниже; одинаковые общие фразы всем модулям запрещены.",
         "Config задаёт цифры ТЗ, Board — заглушки платы, App — логика/расчёты/ТАУ, Tests — host-проверка.",
         "",
         project_header_text(state, directory, planned),
@@ -1249,6 +1251,16 @@ def _ensure_architecture(state, directory, root, planned, model, ctx, predict,
             print("Архитектура уже принята: MODEL-FILES/ARCHITECTURE.md")
             return text, 0
         print("Существующая архитектура не проходит проверку, переписываем")
+    for candidate in (os.path.join(root, "rejected", path + ".attempt2"),
+                      os.path.join(root, "rejected", path + ".attempt1")):
+        if not os.path.exists(candidate):
+            continue
+        text = open(candidate, encoding="utf-8").read()
+        if not modelcheck.architecture_errors(text, state, planned):
+            with open(full, "w", encoding="utf-8") as f:
+                f.write(text)
+            print("ПРИНЯТА ранее отклонённая архитектура после перепроверки")
+            return text, 0
     errors = None
     previous = None
     attempts = (1, 2, 3) if strong_model and strong_model != model else (1, 2)

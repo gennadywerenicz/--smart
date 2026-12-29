@@ -64,13 +64,61 @@ def architecture_errors(text, state, planned):
     for bid in state.get("bricks", {}):
         if bid not in clean:
             errs.append("архитектура не покрывает кирпич %s" % bid)
+    covered = set(re.findall(r"\b(?:App|Config|Board|Tests)/[A-Za-z0-9_.-]+\.[ch]\b", clean))
+    current_dir = None
+    for line in clean.splitlines():
+        stripped = line.strip().strip("`")
+        stripped = re.sub(r"^[│├└─\s]+", "", stripped)
+        if stripped in ("App/", "Config/", "Board/", "Tests/"):
+            current_dir = stripped
+            continue
+        if current_dir and re.fullmatch(r"[A-Za-z0-9_.-]+\.[ch]", stripped):
+            covered.add(current_dir + stripped)
     for rel in planned:
-        if rel not in clean:
+        if rel not in covered:
             errs.append("архитектура не покрывает файл %s" % rel)
-    if "pwm_output" in state.get("bricks", {}) and "pwm_command_source" not in clean:
-        errs.append("архитектура не решает стык pwm_command_source")
-    if "diagnostics" in state.get("bricks", {}) and "diagnostics_writer" not in clean:
-        errs.append("архитектура не решает стык diagnostics_writer")
+    choices = {p.get("node"): p.get("choice") for p in state.get("path", [])}
+    low = clean.lower()
+    if "pwm_output" in state.get("bricks", {}):
+        if "pwm_command_source" not in clean:
+            errs.append("архитектура не решает стык pwm_command_source")
+        joint_words = {
+            "stored_settings": ("сохранённ", "сохраненн", "настройк"),
+            "human_controls": ("энкодер", "кноп", "дисплей"),
+            "communication": ("по связи", "команда по связи"),
+            "control_loop": ("контур", "тау"),
+            "fixed_config": ("config", "конфигурац"),
+        }.get(choices.get("pwm_command_source"), ())
+        if joint_words and not any(word in low for word in joint_words):
+            errs.append("архитектура не записала решение pwm_command_source из ТЗ")
+    if "diagnostics" in state.get("bricks", {}):
+        if "diagnostics_writer" not in clean:
+            errs.append("архитектура не решает стык diagnostics_writer")
+        if choices.get("diagnostics_writer") == "app" and "только app" not in low:
+            errs.append("архитектура не записала: diagnostics пишет только App")
+        if choices.get("diagnostics_writer") == "app_and_protection" and \
+                not ("app" in low and "защит" in low):
+            errs.append("архитектура не записала: diagnostics пишут App и защита")
+    if "state_machine" in state.get("bricks", {}):
+        missing = [s for s in ("OFF", "IDLE", "CONFIRM", "RUN", "FAULT")
+                   if s not in clean]
+        if missing:
+            errs.append("архитектура не расписала состояния: %s" % ", ".join(missing))
+        if not any(word in low for word in (
+                "выход запрещ", "output_enabled=false", "выход выключ", "низкий уровень")):
+            errs.append("архитектура не задала безопасное состояние: выход запрещён")
+    params = state.get("params", {})
+    if params:
+        shown = 0
+        for rec in params.values():
+            value = rec.get("value")
+            forms = {str(value), ("%g" % value) if isinstance(value, (int, float)) else str(value)}
+            if any(form in clean for form in forms):
+                shown += 1
+        if shown < min(4, len(params)):
+            errs.append("архитектура не использует главные цифры ТЗ в расчётах")
+    if "нормальное состояние работы" in low:
+        errs.append("безопасное состояние нельзя писать как нормальную работу")
     if re.search(r"\bP[A-Z]\d+\b|GPIO[A-Z]?->|->(MODER|ODR|IDR|BSRR)\b", clean):
         errs.append("архитектура выдумывает пины/регистры конкретного МК")
     if re.search(r"placeholder|todo|добавьте", clean, re.I):

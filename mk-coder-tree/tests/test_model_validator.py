@@ -504,6 +504,12 @@ class ArchitectureFirstTest(unittest.TestCase):
             "Ответственность, входы, выходы и безопасное состояние каждого "
             "модуля описаны отдельно; авария запрещает выход, reset ведёт в OFF. " * 12])
         self.assertEqual(modelcheck.architecture_errors(good, state, planned), [])
+        tree_good = good.replace(
+            "\n".join(planned),
+            "App/\n├── state_machine.c\n├── pwm_output.c\n└── diagnostics.c\n"
+            "Config/\n└── config.h")
+        self.assertEqual(
+            modelcheck.architecture_errors(tree_good, state, planned), [])
 
 
 class ContractsBehaviorTest(unittest.TestCase):
