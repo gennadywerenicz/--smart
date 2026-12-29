@@ -566,6 +566,59 @@ class ArchitectureFirstTest(unittest.TestCase):
         self.assertIn("только ПОСЛЕ switch", prompt)
         self.assertLess(len(prompt), 6000)
 
+    def test_outputs_rewritten_after_switch_and_duplicate_typedefs(self):
+        from mktree import modelcheck
+        code = """
+#include "config.h"
+typedef enum { STATE_OFF, STATE_IDLE, STATE_CONFIRM, STATE_RUN, STATE_FAULT }
+    state_machine_state_t;
+typedef struct { bool valid; } state_machine_inputs_t;
+static state_machine_state_t current_state = STATE_OFF;
+void state_machine_init(void) { current_state = STATE_OFF; }
+void state_machine_update(state_machine_inputs_t inputs,
+                          state_machine_outputs_t *outputs) {
+    outputs->output_enabled = false;
+    outputs->state = current_state;
+    switch (current_state) {
+        case STATE_OFF:
+            if (inputs.valid && inputs.power_good && inputs.command_valid && !inputs.fault)
+                current_state = STATE_IDLE;
+            break;
+        case STATE_IDLE:
+            if (inputs.start_request && inputs.valid && inputs.power_good && inputs.command_valid && !inputs.fault)
+                current_state = STATE_CONFIRM;
+            break;
+        case STATE_CONFIRM:
+            if (inputs.confirm && inputs.valid && inputs.power_good && inputs.command_valid && !inputs.fault && !inputs.stop_request)
+                current_state = STATE_RUN;
+            else if (!inputs.confirm || inputs.stop_request)
+                current_state = STATE_IDLE;
+            break;
+        case STATE_RUN:
+            if (inputs.stop_request) current_state = STATE_IDLE;
+            else if (inputs.fault || !inputs.valid || !inputs.power_good || !inputs.command_valid)
+                current_state = STATE_FAULT;
+            break;
+        case STATE_FAULT:
+            if (inputs.reset_request && inputs.valid && inputs.power_good && !inputs.fault)
+                current_state = STATE_OFF;
+            break;
+    }
+    outputs->state = current_state;
+    outputs->output_enabled = (current_state == STATE_RUN);
+}
+state_machine_state_t state_machine_get_state(void) { return current_state; }
+"""
+        normalized = modelcheck.normalize_code(
+            "App/state_machine.c", code, ["App/state_machine.h"])
+        self.assertNotIn("typedef enum", normalized)
+        self.assertNotIn("typedef struct", normalized)
+        self.assertIn('#include "state_machine.h"', normalized)
+        errors = modelcheck.file_errors(
+            "App/state_machine.c", normalized, ["App/state_machine.h"])
+        self.assertNotIn(
+            "outputs->state/output_enabled заданы до switch", "\n".join(errors))
+
 
 class ContractsBehaviorTest(unittest.TestCase):
     def _accepted(self):

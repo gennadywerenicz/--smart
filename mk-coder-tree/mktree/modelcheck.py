@@ -443,6 +443,16 @@ def normalize_code(path, code, planned_paths=()):
     """
     code = re.sub(r'#include\s+"(?:App|Config|Board|Tests)/([^"]+)"',
                   r'#include "\1"', code)
+    if path.endswith(".c"):
+        # Модель часто копирует typedef из системного заголовка в исходник.
+        # Типы контракта уже объявлены заголовком: дубли убирает система.
+        contract_types = (
+            "state_machine_state_t|state_machine_inputs_t|"
+            "state_machine_outputs_t|pwm_output_command_t|"
+            "digital_input_result_t|app_inputs_t|app_outputs_t")
+        code = re.sub(
+            r"typedef\s+(?:enum|struct)\s*\{.*?\}\s*(?:%s)\s*;\s*" % contract_types,
+            "", code, flags=re.S)
     planned_bases = {os.path.basename(p) for p in planned_paths}
     prefix = []
     if re.search(r"\b(u?int(8|16|32|64)_t|size_t)\b", code) and \
@@ -591,7 +601,14 @@ def file_errors(path, code, planned_paths):
             errs.append("в FAULT вызывается общий process_*: авария держится до явного reset_request")
         switch_pos = update_body.find("switch")
         outputs_pos = update_body.find("outputs->state")
-        if outputs_pos >= 0 and switch_pos >= 0 and outputs_pos < switch_pos:
+        after_switch = update_body[switch_pos:] if switch_pos >= 0 else ""
+        # Предварительная запись до switch безвредна, если после switch оба
+        # выхода перезаписаны новым состоянием: поведение определяет финал.
+        final_outputs = (
+            re.search(r"outputs->state\s*=", after_switch) and
+            re.search(r"outputs->output_enabled\s*=", after_switch))
+        if outputs_pos >= 0 and switch_pos >= 0 and outputs_pos < switch_pos \
+                and not final_outputs:
             errs.append("outputs->state/output_enabled заданы до switch: выход отстанет от нового состояния на один вызов")
         if "output_enabled" not in clean:
             errs.append("output_enabled не задаётся")
