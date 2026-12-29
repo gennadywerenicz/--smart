@@ -511,6 +511,42 @@ class ArchitectureFirstTest(unittest.TestCase):
         self.assertEqual(
             modelcheck.architecture_errors(tree_good, state, planned), [])
 
+    def test_7b_architecture_basis_gets_system_joint_decisions(self):
+        import main
+        from mktree import modelcheck
+        state = {
+            "bricks": {"state_machine": {}, "pwm_output": {},
+                       "diagnostics": {}},
+            "path": [
+                {"node": "pwm_command_source", "choice": "stored_settings"},
+                {"node": "diagnostics_writer", "choice": "app"},
+            ],
+            "params": {},
+        }
+        planned = ["App/state_machine.c", "App/pwm_output.c",
+                   "App/diagnostics.c", "Config/config.h"]
+        basis = "\n".join([
+            "# Архитектура", "## Дерево файлов",
+            "App/", "├── state_machine.c", "├── pwm_output.c",
+            "└── diagnostics.c", "Config/", "└── config.h",
+            "## Модули", "state_machine pwm_output diagnostics",
+            "## Интерфейсы и стыки", "pwm_command_source diagnostics_writer",
+            "сохранённые настройки",
+            "## Поток данных и состояний", "OFF IDLE CONFIRM RUN FAULT",
+            "## Расчёты и ТАУ", "безопасное состояние: частота = 0 Гц, скважность = 0%",
+            "## Тесты", "host-тесты каждого модуля",
+            "## Границы системы", "пины и драйвер платы задаёт владелец",
+            "Ответственность, входы, выходы и безопасное состояние каждого "
+            "модуля описаны отдельно. " * 12])
+        raw_errors = modelcheck.architecture_errors(basis, state, planned)
+        self.assertEqual(raw_errors, [
+            "архитектура не записала: diagnostics пишет только App"])
+        patched = main._architecture_with_system_decisions(basis, state)
+        self.assertIn("diagnostics пишет только App", patched)
+        self.assertIn("выход запрещён", patched)
+        self.assertEqual(
+            modelcheck.architecture_errors(patched, state, planned), [])
+
 
 class ContractsBehaviorTest(unittest.TestCase):
     def _accepted(self):

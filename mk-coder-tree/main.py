@@ -1212,6 +1212,44 @@ def _file_prompt(state, item, accepted, planned, errors=None, previous=None,
     return "\n".join(lines)
 
 
+def _architecture_decision_lines(state):
+    """Точные решения ТЗ, которые слабая модель обязана перенести в архитектуру."""
+    lines = []
+    pwm_source = choice_of(state, "pwm_command_source")
+    pwm_text = {
+        "stored_settings": "команда PWM берётся из сохранённых настроек; человек только start/stop/confirm",
+        "human_controls": "команда PWM задаётся органами управления человека: энкодер/кнопки/дисплей",
+        "communication": "команда PWM приходит по связи от владельца/внешней системы",
+        "control_loop": "команда PWM формируется контуром управления/ТАУ по измерению",
+        "fixed_config": "команда PWM задана фиксированной конфигурацией из Config",
+    }.get(pwm_source)
+    if "pwm_output" in state.get("bricks", {}) and pwm_text:
+        lines.append("- pwm_command_source (pwm_output): %s." % pwm_text)
+    diagnostics_writer = choice_of(state, "diagnostics_writer")
+    diagnostics_text = {
+        "app": "diagnostics пишет только App: авария, reset и смена состояния; модуль diagnostics только хранит журнал",
+        "app_and_protection": "diagnostics пишут App и защита; модуль diagnostics только хранит журнал",
+    }.get(diagnostics_writer)
+    if "diagnostics" in state.get("bricks", {}) and diagnostics_text:
+        lines.append("- diagnostics_writer (diagnostics): %s." % diagnostics_text)
+    if "state_machine" in state.get("bricks", {}):
+        lines.append("- Безопасное состояние (state_machine/pwm_output): "
+                     "вне RUN выход запрещён, output_enabled=false.")
+    return lines
+
+
+def _architecture_with_system_decisions(text, state):
+    """Мягкий режим 7B: основа модели, известные решения ТЗ фиксирует система."""
+    marker = "## Решения стыков и безопасное состояние"
+    if marker in text:
+        return text
+    lines = _architecture_decision_lines(state)
+    if not lines:
+        return text
+    return (text.rstrip() + "\n\n" + marker +
+            " (зафиксировано системой по ТЗ)\n" + "\n".join(lines) + "\n")
+
+
 def _architecture_prompt(state, directory, planned, errors=None, previous=None):
     lines = [
         "КРИТИЧНО: сначала разработай структуру проекта целиком, код пока не пиши.",
@@ -1221,6 +1259,8 @@ def _architecture_prompt(state, directory, planned, errors=None, previous=None):
         "Назови каждый кирпич по его id и каждый планируемый файл по полному пути.",
         "Для каждого модуля: ответственность, входы, выходы, безопасное состояние и тест.",
         "Стыки реши явно: pwm_command_source и diagnostics_writer, если эти кирпичи есть; перепиши само решение из ТЗ, а не только название стыка.",
+        "В раздел интерфейсов дословно перенеси строки решений ниже, если они есть:",
+        *(_architecture_decision_lines(state) or ["- особых решений стыков нет"]),
         "Если есть state_machine, распиши OFF/IDLE/CONFIRM/RUN/FAULT и безопасное состояние: выход запрещён вне RUN.",
         "В расчётах используй главные цифры ТЗ ниже; одинаковые общие фразы всем модулям запрещены.",
         "Config задаёт цифры ТЗ, Board — заглушки платы, App — логика/расчёты/ТАУ, Tests — host-проверка.",
@@ -1231,10 +1271,9 @@ def _architecture_prompt(state, directory, planned, errors=None, previous=None):
             for k, v in state.get("params", {}).items()),
     ]
     if errors:
-        lines += ["", "ПРЕДЫДУЩАЯ АРХИТЕКТУРА ОТКЛОНЕНА. Исправь только эти ошибки, перепиши целиком:"]
+        lines += ["", "ПРЕДЫДУЩАЯ АРХИТЕКТУРА ОТКЛОНЕНА. Не копируй её вслепую: "
+                      "напиши исправленную архитектуру целиком и закрой ошибки:"]
         lines += ["- " + e for e in errors]
-    if previous and errors:
-        lines += ["", "--- Отклонённая архитектура ---", previous.strip()]
     return "\n".join(lines)
 
 
@@ -1250,17 +1289,26 @@ def _ensure_architecture(state, directory, root, planned, model, ctx, predict,
         if not errors:
             print("Архитектура уже принята: MODEL-FILES/ARCHITECTURE.md")
             return text, 0
+        patched = _architecture_with_system_decisions(text, state)
+        if not modelcheck.architecture_errors(patched, state, planned):
+            with open(full, "w", encoding="utf-8") as f:
+                f.write(patched)
+            print("ПРИНЯТА существующая архитектура: основа модели, "
+                  "решения стыков зафиксированы системой по ТЗ")
+            return patched, 0
         print("Существующая архитектура не проходит проверку, переписываем")
     for candidate in (os.path.join(root, "rejected", path + ".attempt2"),
                       os.path.join(root, "rejected", path + ".attempt1")):
         if not os.path.exists(candidate):
             continue
         text = open(candidate, encoding="utf-8").read()
-        if not modelcheck.architecture_errors(text, state, planned):
+        patched = _architecture_with_system_decisions(text, state)
+        if not modelcheck.architecture_errors(patched, state, planned):
             with open(full, "w", encoding="utf-8") as f:
-                f.write(text)
-            print("ПРИНЯТА ранее отклонённая архитектура после перепроверки")
-            return text, 0
+                f.write(patched)
+            print("ПРИНЯТА ранее отклонённая архитектура после перепроверки: "
+                  "основа модели, решения стыков зафиксированы системой по ТЗ")
+            return patched, 0
     errors = None
     previous = None
     attempts = (1, 2, 3) if strong_model and strong_model != model else (1, 2)
@@ -1278,10 +1326,12 @@ def _ensure_architecture(state, directory, root, planned, model, ctx, predict,
             print("BLOCKED: Ollama недоступна на архитектуре (%s)" % exc)
             return None, 2
         text = _strip_code_fence(raw).strip() + "\n"
-        errors = modelcheck.architecture_errors(text, state, planned)
+        patched = _architecture_with_system_decisions(text, state)
+        errors = modelcheck.architecture_errors(patched, state, planned)
         if meta.get("done_reason") == "length":
             errors.append("архитектура обрезана лимитом токенов")
         if not errors:
+            text = patched
             with open(full, "w", encoding="utf-8") as f:
                 f.write(text)
             file_state[path] = {"status": "accepted", "attempts": attempt,
