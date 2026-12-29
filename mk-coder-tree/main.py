@@ -1095,6 +1095,19 @@ def _header_signatures(code):
             lines.append(line.rstrip())
     return "\n".join(lines)
 
+def _architecture_slice(architecture, item):
+    """Только строки текущего этапа: архитектура живёт в файле, не в контексте."""
+    if not architecture:
+        return ""
+    keys = [item["path"], item.get("brick", "")]
+    lines = architecture.splitlines()
+    picked = []
+    for line in lines:
+        if any(key and key in line for key in keys) and line not in picked:
+            picked.append(line)
+    return "\n".join(picked)[:1200]
+
+
 def _file_prompt(state, item, accepted, planned, errors=None, previous=None,
                  architecture=None):
     path = item["path"]
@@ -1177,9 +1190,11 @@ def _file_prompt(state, item, accepted, planned, errors=None, previous=None,
         ]
     elif item["kind"] == "tests":
         lines.append("Тесты: main и минимум 8 assert; края, недостоверный вход, авария, reset, запрещённый переход. Внутренний static не трогать.")
-    if architecture:
-        lines += ["", "--- Принятая архитектура проекта, не противоречь ей ---",
-                  architecture.strip()[:3500]]
+    arch_slice = _architecture_slice(architecture, item)
+    if arch_slice:
+        lines += ["", "--- Из принятой архитектуры только текущий этап ---",
+                  arch_slice,
+                  "Всю архитектуру в контексте не держи: делай только этот файл."]
     lines.append("Планируемые файлы: " + ", ".join(planned))
     lines.append("Включай только уже принятые заголовки ниже, свой заголовок, config.h и board_api.h; будущие файлы не включай.")
     lines.append("Include только именем файла: #include \"config.h\", не #include \"Config/config.h\".")
