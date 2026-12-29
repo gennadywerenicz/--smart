@@ -1108,6 +1108,42 @@ def _architecture_slice(architecture, item):
     return "\n".join(picked)[:1200]
 
 
+def _repair_contract_lines(item):
+    """Короткий контракт ремонта: слабой модели не нужен весь проект заново."""
+    return {
+        "state_machine": [
+            "Переходы: OFF->IDLE только valid && power_good && command_valid && !fault; "
+            "IDLE->CONFIRM только start_request при тех же условиях; "
+            "CONFIRM->RUN только confirm при тех же условиях и без stop_request; "
+            "CONFIRM без confirm или при stop_request -> IDLE; "
+            "RUN при stop_request -> IDLE; "
+            "RUN при fault || !valid || !power_good || !command_valid -> FAULT; "
+            "FAULT->OFF только reset_request && valid && power_good && !fault.",
+            "outputs->state и outputs->output_enabled задавай только ПОСЛЕ switch: "
+            "outputs->state = current_state; "
+            "outputs->output_enabled = (current_state == STATE_RUN);",
+            "Нужны state_machine_init/update/get_state, старт STATE_OFF, Board/HMI не вызывать.",
+        ],
+        "pwm_output": [
+            "Реализуй ровно init/clamp_frequency/clamp_duty/apply/is_enabled из заголовка.",
+            "Недостоверная или вне пределов команда apply: выход запретить, вернуть false; "
+            "enabled=false при valid=true: выход запретить, вернуть true.",
+        ],
+        "diagnostics": [
+            "Реализуй ровно init/record/count/last_code/last_time_ms/has_fault/clear; "
+            "код 0 записывается, но не авария; clear/init всё обнуляют.",
+        ],
+        "storage": [
+            "Реализуй ровно crc16/record_valid/save/load; CRC-16/CCITT-FALSE "
+            "poly=0x1021 init=0xFFFF, для 123456789 результат 0x29B1; NULL/length=0 false.",
+        ],
+        "digital_input": [
+            "Реализуй ровно init/update; кандидат держится debounce_ms по now_ms, "
+            "недостоверный вход не меняет стабильный уровень и сбрасывает кандидата.",
+        ],
+    }.get(item.get("brick"), [])
+
+
 def _file_prompt(state, item, accepted, planned, errors=None, previous=None,
                  architecture=None):
     path = item["path"]
@@ -1121,9 +1157,28 @@ def _file_prompt(state, item, accepted, planned, errors=None, previous=None,
              "Watchdog не останавливать. Watchdog кормить только после проверок живого цикла.",
              ""]
     if errors:
-        lines.append("ПРЕДЫДУЩИЙ ВАРИАНТ ОТКЛОНЁН. Исправь только эти ошибки, файл перепиши целиком:")
+        # Ремонт малым пакетом: предыдущий файл не вкладываем, иначе 7B
+        # копирует его целиком вместе с ошибками. Только ошибки, короткий
+        # контракт кирпича и нужные заголовки.
+        lines += ["ПРЕДЫДУЩИЙ ВАРИАНТ ОТКЛОНЁН. Не копируй его: напиши файл заново, "
+                  "закрыв именно эти ошибки:"]
         lines += ["- " + e for e in errors]
-        lines.append("")
+        lines += _repair_contract_lines(item)
+        if item["brick"]:
+            brick = BRICKS[item["brick"]]
+            lines += ["Правило МК: %s" % brick["mcu_rule"],
+                      "Безопасное состояние: %s" % brick["safe"]]
+        lines += ["Цифры ТЗ: " + ", ".join(
+            "%s=%s %s" % (k, _fmt_num(v["value"]), v["unit"])
+            for k, v in state.get("params", {}).items()),
+            "Include только именем файла, без папок."]
+        own_header = "App/%s.h" % item["brick"] if item["brick"] else None
+        for rel in (own_header, "Config/config.h", "Board/board_api.h"):
+            if rel and rel in accepted:
+                shown = accepted[rel] if rel != "Board/board_api.h" \
+                    else _header_signatures(accepted[rel])
+                lines += ["", "--- Заголовок %s ---" % rel, shown.strip()]
+        return "\n".join(lines)
     lines.append("Проект: %s" % state["title"])
     lines.append("Решения стыков ТЗ: источник команды PWM=%s; автор diagnostics=%s" % (
         choice_of(state, "pwm_command_source") or "не решено",
@@ -1207,8 +1262,6 @@ def _file_prompt(state, item, accepted, planned, errors=None, previous=None,
             continue
         shown = accepted[rel] if rel in ("Config/config.h", "Board/board_api.h", own_header)             else _header_signatures(accepted[rel])
         lines += ["", "--- Уже принятый заголовок %s ---" % rel, shown.strip()]
-    if previous and errors:
-        lines += ["", "--- Отклонённый предыдущий файл, исправить по ошибкам выше ---", previous.strip()]
     return "\n".join(lines)
 
 

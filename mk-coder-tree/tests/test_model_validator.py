@@ -547,6 +547,25 @@ class ArchitectureFirstTest(unittest.TestCase):
         self.assertEqual(
             modelcheck.architecture_errors(patched, state, planned), [])
 
+    def test_repair_packet_is_small_and_does_not_embed_previous_file(self):
+        import main
+        state = {"title": "Генератор", "params": {},
+                 "bricks": {"state_machine": {"approved": 0}}}
+        accepted = main.system_model_files(state)
+        item = {"path": "App/state_machine.c", "brick": "state_machine",
+                "kind": "source"}
+        previous = "PREVIOUS_BAD_CODE_MARKER " * 200
+        prompt = main._file_prompt(
+            state, item, accepted, ["App/state_machine.c"],
+            errors=["RUN не уходит в IDLE по stop_request",
+                    "outputs->state/output_enabled заданы до switch"],
+            previous=previous, architecture="ARCHITECTURE_MARKER " * 200)
+        self.assertNotIn("PREVIOUS_BAD_CODE_MARKER", prompt)
+        self.assertNotIn("ARCHITECTURE_MARKER", prompt)
+        self.assertIn("RUN при stop_request -> IDLE", prompt)
+        self.assertIn("только ПОСЛЕ switch", prompt)
+        self.assertLess(len(prompt), 6000)
+
 
 class ContractsBehaviorTest(unittest.TestCase):
     def _accepted(self):
