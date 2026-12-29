@@ -1193,6 +1193,22 @@ def _file_prompt(state, item, accepted, planned, errors=None, previous=None):
     return "\n".join(lines)
 
 
+def project_header_text(state, directory, planned):
+    """Карта запуска: владелец видит, какой проект и какое дерево в работе."""
+    lines = [VERSION, cmd_status_text(state, directory), "Кирпичи проекта:"]
+    for bid, rec in state.get("bricks", {}).items():
+        brick = BRICKS.get(bid, {})
+        approved = rec.get("approved")
+        variant = ""
+        if approved is not None and brick.get("variants"):
+            variant = " — " + brick["variants"][approved]["name"]
+        lines.append("- %s (%s)%s" % (bid, brick.get("title", bid), variant))
+    lines.append("Дерево файлов MODEL-FILES:")
+    for rel in planned:
+        lines.append("- " + rel)
+    return "\n".join(lines)
+
+
 def cmd_run_model_files(directory, model="qwen2.5-coder:7b", predict=None, ctx=None,
                         only=None, force=False, strong_model=None):
     import hashlib, json
@@ -1222,6 +1238,7 @@ def cmd_run_model_files(directory, model="qwen2.5-coder:7b", predict=None, ctx=N
             file_state = {}
     plan = model_file_plan(state)
     planned = sorted(system_files) + [item["path"] for item in plan]
+    print(project_header_text(state, directory, planned))
     accepted = dict(system_files)
     for item in plan:
         full = os.path.join(root, item["path"])
