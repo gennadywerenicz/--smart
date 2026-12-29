@@ -940,3 +940,28 @@ class DefectScoringTest(unittest.TestCase):
                 self.assertIn("к железу нельзя", defects)
         finally:
             main.ollama_generate = old
+
+    def test_run_output_is_written_to_log_file(self):
+        import json, tempfile
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root, "examples", "pwm-generator-auto", "state.json"),
+                  encoding="utf-8") as f:
+            state = json.load(f)
+        old = main.ollama_generate
+        main.ollama_generate = lambda prompt, model, ctx, predict: (
+            "void bad(void) {}", {"done_reason": "stop"})
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                with open(os.path.join(tmp, "state.json"), "w", encoding="utf-8") as f:
+                    json.dump(state, f, ensure_ascii=False)
+                for _ in range(2):
+                    self.assertEqual(main.cmd_run_model_files(
+                        tmp, "qwen2.5-coder:7b", only="App/pwm_output.c"), 0)
+                log = open(os.path.join(tmp, "MODEL-FILES", "RUN-LOG.txt"),
+                           encoding="utf-8").read()
+                self.assertEqual(log.count("===== ЗАПУСК "), 2)
+                self.assertIn("Файл App/pwm_output.c, попытка 1", log)
+                self.assertIn("ВЫБРАН лучший вариант App/pwm_output.c", log)
+                self.assertIn("===== КОНЕЦ ЗАПУСКА, код 0 =====", log)
+        finally:
+            main.ollama_generate = old

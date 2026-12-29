@@ -1568,7 +1568,57 @@ def project_header_text(state, directory, planned):
     return "\n".join(lines)
 
 
+class _Tee:
+    """Полный вывод в файл и тот же вывод в терминал, сброс после каждой записи."""
+    def __init__(self, terminal, log):
+        self.terminal = terminal
+        self.log = log
+        self.encoding = getattr(terminal, "encoding", "utf-8")
+    def write(self, text):
+        self.log.write(text)
+        self.log.flush()
+        return self.terminal.write(text)
+    def flush(self):
+        self.log.flush()
+        self.terminal.flush()
+    def isatty(self):
+        return getattr(self.terminal, "isatty", lambda: False)()
+
+
 def cmd_run_model_files(directory, model="qwen2.5-coder:7b", predict=None, ctx=None,
+                        only=None, force=False, strong_model=None):
+    """Запуск по файлам с полным журналом: терминал может обрезать прокрутку."""
+    import datetime
+    if not os.path.exists(_state_path(directory)):
+        return _cmd_run_model_files_impl(directory, model, predict, ctx, only, force, strong_model)
+    root = os.path.join(directory, "MODEL-FILES")
+    os.makedirs(root, exist_ok=True)
+    log_path = os.path.join(root, "RUN-LOG.txt")
+    print("Полный вывод запуска пишется в файл: %s" % log_path, flush=True)
+    old_stdout, old_stderr = sys.stdout, sys.stderr
+    with open(log_path, "a", encoding="utf-8") as log:
+        stamp = datetime.datetime.now().astimezone().isoformat(timespec="seconds")
+        log.write("\n===== ЗАПУСК %s =====\n" % stamp)
+        log.write("Проект: %s\nМодель: %s\nСильная модель: %s\n" %
+                  (directory, model, strong_model or "нет"))
+        log.flush()
+        sys.stdout = _Tee(old_stdout, log)
+        sys.stderr = _Tee(old_stderr, log)
+        try:
+            rc = _cmd_run_model_files_impl(directory, model, predict, ctx, only, force, strong_model)
+        except BaseException as exc:
+            print("ЗАПУСК ПРЕРВАН: %s: %s" % (type(exc).__name__, exc), flush=True)
+            raise
+        finally:
+            sys.stdout, sys.stderr = old_stdout, old_stderr
+        log.write("===== КОНЕЦ ЗАПУСКА, код %s =====\n" % rc)
+        log.flush()
+    print("Полный вывод сохранён: %s" % log_path, flush=True)
+    print("Недостатки: %s" % os.path.join(root, "DEFECTS.md"), flush=True)
+    return rc
+
+
+def _cmd_run_model_files_impl(directory, model="qwen2.5-coder:7b", predict=None, ctx=None,
                         only=None, force=False, strong_model=None):
     import hashlib, json
     state = load_state(_state_path(directory))
