@@ -905,3 +905,38 @@ bool pwm_output_is_enabled(void) { return enabled_state; }
                                           "qwen2.5-coder:32b"])
         finally:
             main.ollama_generate = old
+
+
+class DefectScoringTest(unittest.TestCase):
+    def test_dangerous_variant_loses_to_many_minor_defects(self):
+        dangerous = {"code": "bad", "attempt": 3,
+                     "errors": ["CONFIRM->RUN без confirm/valid/power_good/command_valid/!fault/!stop_request"]}
+        minor = {"code": "ok", "attempt": 1,
+                 "errors": ["комментариев мало"] * 10}
+        self.assertIs(main._select_candidate([dangerous, minor]), minor)
+        self.assertEqual(main._defect_weight(dangerous["errors"][0]), 100)
+
+    def test_bad_file_is_selected_with_defects_not_blocked(self):
+        import json, tempfile
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root, "examples", "pwm-generator-auto", "state.json"),
+                  encoding="utf-8") as f:
+            state = json.load(f)
+        old = main.ollama_generate
+        main.ollama_generate = lambda prompt, model, ctx, predict: (
+            "void bad(void) {}", {"done_reason": "stop"})
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                with open(os.path.join(tmp, "state.json"), "w", encoding="utf-8") as f:
+                    json.dump(state, f, ensure_ascii=False)
+                rc = main.cmd_run_model_files(
+                    tmp, "qwen2.5-coder:7b", only="App/pwm_output.c")
+                self.assertEqual(rc, 0)
+                self.assertTrue(os.path.exists(
+                    os.path.join(tmp, "MODEL-FILES", "App", "pwm_output.c")))
+                defects = open(os.path.join(tmp, "MODEL-FILES", "DEFECTS.md"),
+                               encoding="utf-8").read()
+                self.assertIn("App/pwm_output.c", defects)
+                self.assertIn("к железу нельзя", defects)
+        finally:
+            main.ollama_generate = old

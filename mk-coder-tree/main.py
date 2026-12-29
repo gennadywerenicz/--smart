@@ -1071,14 +1071,115 @@ def _behavior_errors(path, code, accepted):
 
 
 def _candidate_errors(path, code, accepted, planned):
-    """Одна лестница проверки: форма, синтаксис, затем поведение."""
-    errors = modelcheck.file_errors(path, code, planned)
-    if errors:
-        return errors
-    errors = _syntax_errors(path, code, accepted)
-    if errors:
-        return errors
-    return _behavior_errors(path, code, accepted)
+    """Собрать все недостатки варианта: форма, синтаксис и поведение."""
+    errors = list(modelcheck.file_errors(path, code, planned))
+    syntax = _syntax_errors(path, code, accepted)
+    errors += [err for err in syntax if err not in errors]
+    # Если файл не компилируется, поведенческая компиляция повторит ту же
+    # причину и удвоит штраф без новой информации.
+    if not syntax:
+        errors += [err for err in _behavior_errors(path, code, accepted)
+                   if err not in errors]
+    return errors
+
+
+def _defect_weight(error):
+    """Цена недостатка: опасное дороже неработающего, мелочь почти ничего."""
+    text = error.lower()
+    if "не использует обязательный контракт" in text:
+        return 50
+    dangerous = (
+        "confirm->run без", "idle напрямую в run", "fault напрямую",
+        "fault сбрасывается", "run не уходит в fault", "off сам уходит",
+        "output_enabled не задаётся", "output_enabled задаётся не во всех",
+        "остановка watchdog", "pwm исходник без проверки пределов",
+        "pwm без проверки пределов", "storage без crc",
+        "команда/авария/питание константой", "предикат",
+        "безопасное состояние", "выход запрещён", "авария не режет",
+        "fault держится")
+    if any(mark in text for mark in dangerous):
+        return 100
+    if any(mark in text for mark in (
+            "не компилируется", "компиляция", "поведенческий тест файла упал",
+            "host-тесты упали", "нет ветки", "не переходит", "не возвращается",
+            "не уходит в idle", "не использует обязательный", "api",
+            "ответ обрезан", "архитектура обрезана")):
+        return 50
+    if any(mark in text for mark in (
+            "include", "вызывает board", "выдуманные коды", "рекурсия",
+            "потерян", "не покрывает", "не решает стык", "не записала",
+            "не расписала", "не использует главные цифры", "выдумывает пины",
+            "switch по command", "переключается не по текущему",
+            "outputs->state", "глобальный не static", "main вне tests",
+            "заголовок без include guard", "тела функций")):
+        return 20
+    if any(mark in text for mark in (
+            "пустые", "заглуш", "добавьте", "без частоты", "без антидребезга",
+            "без kick", "тестов мало", "слишком короткая", "нет раздела",
+            "нет извлечённых", "нет tests", "нет board")):
+        return 5
+    return 1
+
+
+def _defects(errors):
+    return [{"weight": _defect_weight(err), "text": err} for err in errors]
+
+
+def _candidate_key(candidate):
+    defects = _defects(candidate["errors"])
+    dangerous = sum(1 for d in defects if d["weight"] == 100)
+    broken = sum(1 for d in defects if d["weight"] == 50)
+    score = sum(d["weight"] for d in defects)
+    return (dangerous, broken, score, -candidate.get("attempt", 0))
+
+
+def _select_candidate(candidates):
+    """Лучший вариант: сначала меньше опасного, потом меньше поломок и штраф."""
+    return min(candidates, key=_candidate_key) if candidates else None
+
+
+def _write_defects(root, file_state, final_errors=None):
+    """Подписать недостатки выбранных вариантов и общий вердикт проекта."""
+    lines = ["# Недостатки проекта", "",
+             "Проект доводится до конца. Недостаток не останавливает генерацию,",
+             "но опасный недостаток запрещает подключение к железу.", ""]
+    total = dangerous = broken = 0
+    for path in sorted(file_state):
+        rec = file_state[path]
+        defects = rec.get("defects") or _defects(rec.get("errors", []))
+        if not defects:
+            continue
+        score = sum(d["weight"] for d in defects)
+        total += score
+        dangerous += sum(1 for d in defects if d["weight"] == 100)
+        broken += sum(1 for d in defects if d["weight"] == 50)
+        lines += ["## %s" % path,
+                  "Выбран вариант: %s; попытка: %s; штраф: %d" % (
+                      rec.get("selected_source", rec.get("status", "не указан")),
+                      rec.get("selected_attempt", rec.get("attempts", "?")), score)]
+        lines += ["- [%d] %s" % (d["weight"], d["text"]) for d in defects]
+        lines.append("")
+    final_defects = _defects(final_errors or [])
+    if final_defects:
+        lines += ["## Общая проверка проекта"]
+        lines += ["- [%d] %s" % (d["weight"], d["text"]) for d in final_defects]
+        lines.append("")
+        total += sum(d["weight"] for d in final_defects)
+        dangerous += sum(1 for d in final_defects if d["weight"] == 100)
+        broken += sum(1 for d in final_defects if d["weight"] == 50)
+    if dangerous:
+        verdict = "Проект сделан, к железу нельзя: есть опасные недостатки."
+    elif broken:
+        verdict = "Проект сделан как основа: сначала исправить неработающие места."
+    elif total:
+        verdict = "Проект сделан: опасных и неработающих недостатков не найдено, мелочи подписаны выше."
+    else:
+        verdict = "Недостатков валидатор не нашёл. Железо всё равно проверяется стендом."
+    lines += ["## Итог", verdict,
+              "Суммарный штраф: %d; опасных: %d; неработающих: %d." % (total, dangerous, broken), ""]
+    with open(os.path.join(root, "DEFECTS.md"), "w", encoding="utf-8") as f:
+        f.write(chr(10).join(lines))
+    return verdict, total, dangerous, broken
 
 
 
@@ -1364,32 +1465,27 @@ def _ensure_architecture(state, directory, root, planned, model, ctx, predict,
     import hashlib, json
     path = "ARCHITECTURE.md"
     full = os.path.join(root, path)
-    if os.path.exists(full):
-        text = open(full, encoding="utf-8").read()
-        errors = modelcheck.architecture_errors(text, state, planned)
-        if not errors:
-            print("Архитектура уже принята: MODEL-FILES/ARCHITECTURE.md")
-            return text, 0
-        patched = _architecture_with_system_decisions(text, state)
-        if not modelcheck.architecture_errors(patched, state, planned):
-            with open(full, "w", encoding="utf-8") as f:
-                f.write(patched)
-            print("ПРИНЯТА существующая архитектура: основа модели, "
-                  "решения стыков зафиксированы системой по ТЗ")
-            return patched, 0
-        print("Существующая архитектура не проходит проверку, переписываем")
-    for candidate in (os.path.join(root, "rejected", path + ".attempt2"),
-                      os.path.join(root, "rejected", path + ".attempt1")):
-        if not os.path.exists(candidate):
+    candidates = []
+    existing_paths = [full,
+                      os.path.join(root, "rejected", path + ".attempt2"),
+                      os.path.join(root, "rejected", path + ".attempt1")]
+    for candidate_path in existing_paths:
+        if not os.path.exists(candidate_path):
             continue
-        text = open(candidate, encoding="utf-8").read()
+        text = open(candidate_path, encoding="utf-8").read()
         patched = _architecture_with_system_decisions(text, state)
-        if not modelcheck.architecture_errors(patched, state, planned):
+        errors = modelcheck.architecture_errors(patched, state, planned)
+        candidates.append({"code": patched, "errors": errors, "attempt": 0,
+                           "model": model, "source": os.path.basename(candidate_path)})
+        if not errors:
             with open(full, "w", encoding="utf-8") as f:
                 f.write(patched)
-            print("ПРИНЯТА ранее отклонённая архитектура после перепроверки: "
-                  "основа модели, решения стыков зафиксированы системой по ТЗ")
+            print("Архитектура уже принята: MODEL-FILES/ARCHITECTURE.md")
             return patched, 0
+    if candidates:
+        best = _select_candidate(candidates)
+        print("Существующая архитектура с недостатками, штраф %d; пробуем улучшить" %
+              sum(d["weight"] for d in _defects(best["errors"])))
     errors = None
     previous = None
     attempts = (1, 2, 3) if strong_model and strong_model != model else (1, 2)
@@ -1411,11 +1507,15 @@ def _ensure_architecture(state, directory, root, planned, model, ctx, predict,
         errors = modelcheck.architecture_errors(patched, state, planned)
         if meta.get("done_reason") == "length":
             errors.append("архитектура обрезана лимитом токенов")
+        candidates.append({"code": patched, "errors": errors, "attempt": attempt,
+                           "model": attempt_model, "source": "attempt%d" % attempt})
         if not errors:
             text = patched
             with open(full, "w", encoding="utf-8") as f:
                 f.write(text)
             file_state[path] = {"status": "accepted", "attempts": attempt,
+                                "selected_attempt": attempt, "selected_source": "attempt%d" % attempt,
+                                "defects": [], "score": 0,
                                 "sha256": hashlib.sha256(text.encode()).hexdigest(),
                                 "model": attempt_model}
             with open(state_path, "w", encoding="utf-8") as f:
@@ -1427,18 +1527,29 @@ def _ensure_architecture(state, directory, root, planned, model, ctx, predict,
         os.makedirs(os.path.dirname(rejected), exist_ok=True)
         with open(rejected, "w", encoding="utf-8") as f:
             f.write(text)
-        print("ОТКЛОНЕНА архитектура:")
+        print("Архитектура с недостатками, штраф %d:" %
+              sum(d["weight"] for d in _defects(errors)))
         for err in errors:
             print("-", err)
         previous = text
-        if attempt == attempts[-1]:
-            file_state[path] = {"status": "blocked", "attempts": attempt,
-                                "errors": errors, "model": attempt_model}
-            with open(state_path, "w", encoding="utf-8") as f:
-                json.dump(file_state, f, ensure_ascii=False, indent=2)
-            print("BLOCKED: архитектура проекта. Файлы не генерируем.")
-            return None, 2
-    return None, 2
+    best = _select_candidate(candidates)
+    text = best["code"]
+    defects = _defects(best["errors"])
+    with open(full, "w", encoding="utf-8") as f:
+        f.write(text)
+    file_state[path] = {"status": "selected_with_defects",
+                        "attempts": attempts[-1],
+                        "selected_attempt": best["attempt"],
+                        "selected_source": best["source"],
+                        "errors": best["errors"], "defects": defects,
+                        "score": sum(d["weight"] for d in defects),
+                        "sha256": hashlib.sha256(text.encode()).hexdigest(),
+                        "model": best["model"]}
+    with open(state_path, "w", encoding="utf-8") as f:
+        json.dump(file_state, f, ensure_ascii=False, indent=2)
+    print("ВЫБРАНА лучшая архитектура с недостатками, штраф %d; файлы генерируем дальше" %
+          file_state[path]["score"])
+    return text, 0
 
 
 def project_header_text(state, directory, planned):
@@ -1498,7 +1609,7 @@ def cmd_run_model_files(directory, model="qwen2.5-coder:7b", predict=None, ctx=N
     for item in plan:
         full = os.path.join(root, item["path"])
         rec = file_state.get(item["path"], {})
-        if rec.get("status") == "accepted" and os.path.exists(full):
+        if rec.get("status") in ("accepted", "selected_with_defects") and os.path.exists(full):
             text = open(full, encoding="utf-8").read()
             if hashlib.sha256(text.encode()).hexdigest() == rec.get("sha256"):
                 accepted[item["path"]] = text
@@ -1513,15 +1624,19 @@ def cmd_run_model_files(directory, model="qwen2.5-coder:7b", predict=None, ctx=N
         known.update({p: accepted[p] for p in accepted if p != path})
         errors = _candidate_errors(path, code, known, planned)
         if errors:
-            print("Ранее принятый файл больше не проходит проверку: %s" % path)
+            defects = _defects(errors)
+            print("Ранее выбранный файл имеет недостатки, штраф %d: %s" %
+                  (sum(d["weight"] for d in defects), path))
             for err in errors:
                 print("-", err)
-            backup = os.path.join(root, "rejected", path + ".invalidated")
-            os.makedirs(os.path.dirname(backup), exist_ok=True)
-            with open(backup, "w", encoding="utf-8") as f:
-                f.write(accepted[path])
-            del accepted[path]
-            file_state[path] = {"status": "invalidated", "errors": errors}
+            accepted[path] = code
+            old = file_state.get(path, {})
+            file_state[path] = dict(old, status="selected_with_defects",
+                                    errors=errors, defects=defects,
+                                    score=sum(d["weight"] for d in defects),
+                                    sha256=hashlib.sha256(code.encode()).hexdigest())
+            with open(os.path.join(root, path), "w", encoding="utf-8") as f:
+                f.write(code)
             with open(state_path, "w", encoding="utf-8") as f:
                 json.dump(file_state, f, ensure_ascii=False, indent=2)
         elif code != accepted[path]:
@@ -1532,13 +1647,16 @@ def cmd_run_model_files(directory, model="qwen2.5-coder:7b", predict=None, ctx=N
             file_state[path]["sha256"] = hashlib.sha256(code.encode()).hexdigest()
             with open(state_path, "w", encoding="utf-8") as f:
                 json.dump(file_state, f, ensure_ascii=False, indent=2)
+            file_state[path].update(status="accepted", errors=[], defects=[], score=0)
+            with open(state_path, "w", encoding="utf-8") as f:
+                json.dump(file_state, f, ensure_ascii=False, indent=2)
             print("Механически нормализован принятый файл: %s" % path)
     for item in plan:
         path = item["path"]
         if only and path != only:
             continue
-        if path in accepted and not force:
-            print("Уже принят, пропускаю: %s" % path)
+        if path in accepted and not force and file_state.get(path, {}).get("status") == "accepted":
+            print("Уже принят без недостатков, пропускаю: %s" % path)
             continue
         existing = os.path.join(root, path)
         if os.path.exists(existing):
@@ -1547,36 +1665,48 @@ def cmd_run_model_files(directory, model="qwen2.5-coder:7b", predict=None, ctx=N
             with open(existing, encoding="utf-8") as src, open(backup, "w", encoding="utf-8") as dst:
                 dst.write(src.read())
             print("Существующий непринятый файл сохранён: MODEL-FILES/rejected/%s.manual.bak" % path)
+        candidates = []
+        if path in accepted:
+            rec = file_state.get(path, {})
+            candidates.append({"code": accepted[path], "errors": rec.get("errors", []),
+                               "attempt": rec.get("selected_attempt", 0),
+                               "model": rec.get("model", model), "source": "existing"})
         if not force:
-            candidates = [os.path.join(root, "rejected", path + ".attempt2"),
-                          os.path.join(root, "rejected", path + ".attempt1"),
-                          os.path.join(root, path)]
-            for candidate in candidates:
-                if not os.path.exists(candidate):
+            salvage_paths = [os.path.join(root, "rejected", path + ".attempt3"),
+                             os.path.join(root, "rejected", path + ".attempt2"),
+                             os.path.join(root, "rejected", path + ".attempt1")]
+            for candidate_path in salvage_paths:
+                if not os.path.exists(candidate_path):
                     continue
-                code = _strip_code_fence(open(candidate, encoding="utf-8").read())
+                code = _strip_code_fence(open(candidate_path, encoding="utf-8").read())
                 code = modelcheck.normalize_code(path, code, planned)
                 salvage_errors = _candidate_errors(
                     path, code, accepted, sorted(accepted) + [path])
-                if salvage_errors:
-                    print("Ранее отклонённый вариант %s не принят: %s"
-                          % (os.path.basename(candidate), salvage_errors[0]))
-                if not salvage_errors:
-                    full = os.path.join(root, path)
-                    os.makedirs(os.path.dirname(full), exist_ok=True)
-                    with open(full, "w", encoding="utf-8") as f:
-                        f.write(code)
-                    accepted[path] = code
-                    file_state[path] = {
-                        "status": "accepted", "attempts": 0, "salvaged": candidate,
-                        "sha256": hashlib.sha256(code.encode()).hexdigest(),
-                        "model": model}
-                    with open(state_path, "w", encoding="utf-8") as f:
-                        json.dump(file_state, f, ensure_ascii=False, indent=2)
-                    print("ПРИНЯТ ранее отклонённый файл после перепроверки: %s" % path)
-                    break
-            if path in accepted:
-                continue
+                attempt_no = int(candidate_path.rsplit("attempt", 1)[1])
+                candidates.append({"code": code, "errors": salvage_errors,
+                                   "attempt": attempt_no, "model": model,
+                                   "source": os.path.basename(candidate_path)})
+                print("Ранее отклонённый вариант %s: штраф %d" %
+                      (os.path.basename(candidate_path),
+                       sum(d["weight"] for d in _defects(salvage_errors))))
+        clean = [c for c in candidates if not c["errors"]]
+        if clean and not force:
+            best = _select_candidate(clean)
+            full = os.path.join(root, path)
+            os.makedirs(os.path.dirname(full), exist_ok=True)
+            with open(full, "w", encoding="utf-8") as f:
+                f.write(best["code"])
+            accepted[path] = best["code"]
+            file_state[path] = {"status": "accepted", "attempts": best["attempt"],
+                                "selected_attempt": best["attempt"],
+                                "selected_source": best["source"],
+                                "errors": [], "defects": [], "score": 0,
+                                "sha256": hashlib.sha256(best["code"].encode()).hexdigest(),
+                                "model": best["model"]}
+            with open(state_path, "w", encoding="utf-8") as f:
+                json.dump(file_state, f, ensure_ascii=False, indent=2)
+            print("ПРИНЯТ ранее отклонённый файл после перепроверки: %s" % path)
+            continue
         errors = None
         previous = None
         attempts = (1, 2, 3)
@@ -1601,48 +1731,51 @@ def cmd_run_model_files(directory, model="qwen2.5-coder:7b", predict=None, ctx=N
                 path, code, accepted, sorted(accepted) + [path])
             if meta.get("done_reason") == "length":
                 errors.append("ответ обрезан лимитом токенов")
+            candidates.append({"code": code, "errors": errors, "attempt": attempt,
+                               "model": attempt_model, "source": "attempt%d" % attempt,
+                               "done_reason": meta.get("done_reason")})
             if not errors:
-                full = os.path.join(root, path)
-                os.makedirs(os.path.dirname(full), exist_ok=True)
-                with open(full, "w", encoding="utf-8") as f:
-                    f.write(code)
-                accepted[path] = code
-                file_state[path] = {
-                    "status": "accepted", "attempts": attempt,
-                    "sha256": hashlib.sha256(code.encode()).hexdigest(),
-                    "model": model, "done_reason": meta.get("done_reason")}
-                with open(state_path, "w", encoding="utf-8") as f:
-                    json.dump(file_state, f, ensure_ascii=False, indent=2)
-                print("ПРИНЯТ файл: %s" % path)
                 break
             rejected = os.path.join(root, "rejected", path + ".attempt%d" % attempt)
             os.makedirs(os.path.dirname(rejected), exist_ok=True)
             with open(rejected, "w", encoding="utf-8") as f:
                 f.write(code)
-            print("ОТКЛОНЁН файл %s:" % path)
+            print("Файл %s с недостатками, штраф %d:" %
+                  (path, sum(d["weight"] for d in _defects(errors))))
             for err in errors:
                 print("-", err)
             previous = code
-            if attempt == attempts[-1]:
-                file_state[path] = {"status": "blocked", "attempts": attempt,
-                                    "errors": errors, "model": attempt_model}
-                with open(state_path, "w", encoding="utf-8") as f:
-                    json.dump(file_state, f, ensure_ascii=False, indent=2)
-                repair = ["# BLOCKED: %s" % path, "",
-                          "Модель не закрыла файл за %d попытки. Дальше по зависимостям не идём." % attempt,
-                          "Отклонённые варианты: rejected/%s.attemptN" % path, ""]
-                repair += ["- " + e for e in errors]
-                with open(os.path.join(root, "REPAIR-PACKET.md"), "w", encoding="utf-8") as f:
-                    f.write("\n".join(repair) + "\n")
-                print("BLOCKED: %s. Пакет: MODEL-FILES/REPAIR-PACKET.md" % path)
-                return 2
+        best = _select_candidate(candidates)
+        code = best["code"]
+        errors = best["errors"]
+        defects = _defects(errors)
+        full = os.path.join(root, path)
+        os.makedirs(os.path.dirname(full), exist_ok=True)
+        with open(full, "w", encoding="utf-8") as f:
+            f.write(code)
+        accepted[path] = code
+        file_state[path] = {
+            "status": "accepted" if not errors else "selected_with_defects",
+            "attempts": attempts[-1], "selected_attempt": best["attempt"],
+            "selected_source": best["source"], "errors": errors,
+            "defects": defects, "score": sum(d["weight"] for d in defects),
+            "sha256": hashlib.sha256(code.encode()).hexdigest(),
+            "model": best["model"], "done_reason": best.get("done_reason")}
+        with open(state_path, "w", encoding="utf-8") as f:
+            json.dump(file_state, f, ensure_ascii=False, indent=2)
+        if errors:
+            print("ВЫБРАН лучший вариант %s, штраф %d; недостатки подписаны, идём дальше" %
+                  (path, file_state[path]["score"]))
+        else:
+            print("ПРИНЯТ файл: %s" % path)
     if only:
-        print("Один файл обработан: %s" % only)
+        _write_defects(root, file_state)
+        print("Один файл обработан: %s; недостатки: MODEL-FILES/DEFECTS.md" % only)
         return 0
-    return cmd_validate_model_files(directory)
+    return cmd_validate_model_files(directory, report_only=True)
 
 
-def cmd_validate_model_files(directory):
+def cmd_validate_model_files(directory, report_only=False):
     root = os.path.join(directory, "MODEL-FILES")
     files = {}
     for base, dirs, names in os.walk(root):
@@ -1661,13 +1794,22 @@ def cmd_validate_model_files(directory):
     for err in errs:
         if err not in unique:
             unique.append(err)
-    if unique:
-        print("ВАЛИДАТОР ФАЙЛОВ: ОТКЛОНИТЬ")
-        for err in unique:
-            print("-", err)
-        return 2
-    print("ВАЛИДАТОР ФАЙЛОВ: host-проект принят, компиляция и тесты прошли; железо не проверено")
-    return 0
+    import json
+    file_state = {}
+    state_file = os.path.join(root, "state.json")
+    if os.path.exists(state_file):
+        try:
+            file_state = json.load(open(state_file, encoding="utf-8"))
+        except (OSError, ValueError):
+            file_state = {}
+    verdict, total, dangerous, broken = _write_defects(root, file_state, unique)
+    print("ВАЛИДАТОР ФАЙЛОВ: проект доведён до конца, недостатки подписаны в MODEL-FILES/DEFECTS.md")
+    for err in unique:
+        print("-", err)
+    print(verdict)
+    if report_only:
+        return 0
+    return 2 if dangerous or broken else 0
 
 
 def main(argv=None):
