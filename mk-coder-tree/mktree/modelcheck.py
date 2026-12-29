@@ -105,7 +105,8 @@ def architecture_errors(text, state, planned):
         if missing:
             errs.append("архитектура не расписала состояния: %s" % ", ".join(missing))
         if not any(word in low for word in (
-                "выход запрещ", "output_enabled=false", "выход выключ", "низкий уровень")):
+                "выход запрещ", "запрещает выход", "output_enabled=false",
+                "выход выключ", "низкий уровень")):
             errs.append("архитектура не задала безопасное состояние: выход запрещён")
     params = state.get("params", {})
     if params:
