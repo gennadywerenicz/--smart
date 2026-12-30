@@ -323,7 +323,7 @@ class LiveV26RegressionTest(unittest.TestCase):
         code = '#include "config.h"\nbool diagnostics_is_fault_active(void) { return false; }\n'
         fixed = modelcheck.normalize_code(
             "App/diagnostics.c", code, ["App/diagnostics.h", "Config/config.h"])
-        self.assertIn('#include "diagnostics.h"', fixed)
+        self.assertIn('#include "App/diagnostics.h"', fixed)
         self.assertIn('#include <stdbool.h>', fixed)
         self.assertEqual(modelcheck.file_errors(
             "App/diagnostics.c", fixed, ["App/diagnostics.h", "Config/config.h"]), [])
@@ -564,8 +564,8 @@ class ArchitectureFirstTest(unittest.TestCase):
             previous=previous, architecture="ARCHITECTURE_MARKER " * 200)
         self.assertNotIn("PREVIOUS_BAD_CODE_MARKER", prompt)
         self.assertNotIn("ARCHITECTURE_MARKER", prompt)
-        self.assertIn("RUN при stop_request -> IDLE", prompt)
-        self.assertIn("CONFIRM без confirm удерживается", prompt)
+        self.assertIn("ready && stop_request -> IDLE", prompt)
+        self.assertIn("ready без confirm и stop -> CONFIRM (удержание)", prompt)
         self.assertNotIn("CONFIRM без confirm или при stop_request -> IDLE", prompt)
         self.assertIn("только ПОСЛЕ switch", prompt)
         self.assertLess(len(prompt), 6000)
@@ -573,7 +573,7 @@ class ArchitectureFirstTest(unittest.TestCase):
             state, item, accepted, ["App/state_machine.c"],
             architecture="App/state_machine.c модуль состояний\n" * 100)
         self.assertLess(len(first_prompt), 6000)
-        self.assertIn("CONFIRM без confirm удерживается", first_prompt)
+        self.assertIn("ready без confirm и stop -> CONFIRM (удержание)", first_prompt)
         self.assertIn("STATE_RUN", first_prompt)
         self.assertIn("void state_machine_update(state_machine_inputs_t inputs,", first_prompt)
         self.assertIn("inputs по значению, не указатель", first_prompt)
@@ -634,7 +634,7 @@ state_machine_state_t state_machine_get_state(void) { return current_state; }
             "App/state_machine.c", code, ["App/state_machine.h"])
         self.assertNotIn("typedef enum", normalized)
         self.assertNotIn("typedef struct", normalized)
-        self.assertIn('#include "state_machine.h"', normalized)
+        self.assertIn('#include "App/state_machine.h"', normalized)
         errors = modelcheck.file_errors(
             "App/state_machine.c", normalized, ["App/state_machine.h"])
         self.assertNotIn(
@@ -1262,3 +1262,239 @@ bool pwm_output_is_enabled(void) { return enabled_state; }
                 self.assertNotIn("Пояснения", code)
         finally:
             main.ollama_generate = old
+
+
+class V46ImprovementsTest(unittest.TestCase):
+    def _state(self):
+        return {"title": "Генератор",
+                "params": {
+                    "pwm_freq_min_hz": {"value": 1, "unit": "Гц", "question": "Минимум"},
+                    "pwm_freq_max_hz": {"value": 20000, "unit": "Гц", "question": "Максимум"}},
+                "bricks": {bid: {"approved": 0} for bid in (
+                    "state_machine", "pwm_output", "diagnostics", "hmi",
+                    "storage", "digital_input", "watchdog_safety")}}
+
+    def _good_app(self):
+        return """
+#include "App/app.h"
+#include "App/state_machine.h"
+#include "Board/board_api.h"
+#include "App/pwm_output.h"
+#include "App/diagnostics.h"
+static bool previous_fault;
+void app_init(void) {
+    board_init_safe(); state_machine_init(); pwm_output_init();
+    diagnostics_init(); previous_fault = false;
+}
+app_outputs_t app_update(app_inputs_t inputs) {
+    state_machine_state_t previous_state = state_machine_get_state();
+    state_machine_inputs_t sm = {inputs.now_ms, inputs.valid, inputs.power_good,
+        inputs.command_valid, inputs.start_request, inputs.stop_request,
+        inputs.confirm, inputs.reset_request, inputs.fault};
+    state_machine_outputs_t out;
+    state_machine_update(sm, &out);
+    bool fault = out.state == STATE_FAULT || inputs.fault;
+    pwm_output_command_t command = {inputs.pwm_frequency_hz,
+        inputs.pwm_duty_percent, out.state == STATE_RUN && !fault, true};
+    bool applied = pwm_output_apply(command);
+    bool output_enabled = applied && out.state == STATE_RUN && !fault &&
+                          pwm_output_is_enabled();
+    if (!applied) { output_enabled = false; fault = true; }
+    if (fault) board_outputs_safe();
+    board_hmi_show((uint8_t)out.state, fault);
+    if (previous_state == STATE_FAULT && out.state == STATE_OFF)
+        diagnostics_record(APP_DIAGNOSTIC_RESET, inputs.now_ms);
+    else if (fault && !previous_fault)
+        diagnostics_record(APP_DIAGNOSTIC_FAULT, inputs.now_ms);
+    else if (out.state != previous_state)
+        diagnostics_record(APP_DIAGNOSTIC_STATE_CHANGE, inputs.now_ms);
+    previous_fault = fault;
+    app_outputs_t result = {out.state, output_enabled, fault};
+    return result;
+}
+state_machine_state_t app_get_state(void) { return state_machine_get_state(); }
+"""
+
+    def test_v46_fewer_unique_behavior_failures_wins(self):
+        two = {"code": "two", "attempt": 1, "errors": [
+            "[behavior] поведенческий тест файла упал: FAIL один; FAIL два"]}
+        sixteen = {"code": "sixteen", "attempt": 3, "errors": [
+            "[behavior] поведенческий тест файла упал: " +
+            "; ".join("FAIL причина %d" % i for i in range(16))]}
+        self.assertEqual(main._behavior_failure_count(two), 2)
+        self.assertEqual(main._behavior_failure_count(sixteen), 16)
+        self.assertIs(main._select_candidate([sixteen, two]), two)
+        self.assertEqual(main._defect_weight(two["errors"][0]), 50)
+
+    def test_v46_fail_dedupe_and_old_state_defects(self):
+        import tempfile
+        error = ("[behavior] поведенческий тест файла упал: " +
+                 "; ".join(["FAIL частые вызовы кандидата"] * 13 +
+                           ["FAIL кандидат выдержал debounce"]))
+        deduped = main._dedupe_errors([error, error])
+        self.assertEqual(len(deduped), 1)
+        self.assertEqual(deduped[0].count("FAIL частые вызовы кандидата"), 1)
+        self.assertIn("×13", deduped[0])
+        self.assertEqual(main._behavior_failure_count(deduped), 2)
+        with tempfile.TemporaryDirectory() as tmp:
+            # Старый state без behavior_failure_count не ломается.
+            file_state = {"App/digital_input.c": {
+                "status": "selected_with_defects", "selected_source": "attempt3",
+                "selected_attempt": 3, "errors": [error]}}
+            main._write_defects(tmp, file_state)
+            defects = open(os.path.join(tmp, "DEFECTS.md"), encoding="utf-8").read()
+            self.assertEqual(defects.count("FAIL частые вызовы кандидата"), 1)
+            self.assertIn("×13", defects)
+            self.assertIn("уникальных провалов поведения: 2", defects)
+
+    def test_v46_app_behavior_uses_reference_dependencies(self):
+        accepted = main.system_model_files(self._state())
+        # Реальные зависимости заведомо дефектны: app.c за них не наказываем.
+        accepted["App/state_machine.c"] = "void broken_state(void) {}\n"
+        accepted["App/pwm_output.c"] = "void broken_pwm(void) {}\n"
+        accepted["App/diagnostics.c"] = "void broken_diag(void) {}\n"
+        self.assertEqual(
+            main._behavior_errors("App/app.c", self._good_app(), accepted), [])
+
+    def test_v46_app_behavior_still_catches_own_defects(self):
+        accepted = main.system_model_files(self._state())
+        bad = self._good_app().replace(
+            "inputs.pwm_frequency_hz", "PWM_FREQ_MIN_HZ").replace(
+            "inputs.pwm_duty_percent", "50")
+        bad = bad.replace(
+            "if (!applied) { output_enabled = false; fault = true; }",
+            "if (!applied) { output_enabled = true; fault = false; }")
+        bad = bad.replace(
+            "else if (out.state != previous_state)",
+            "else if (true)")
+        from mktree import modelcheck
+        bad = modelcheck.normalize_code(
+            "App/app.c", bad, sorted(accepted) + ["App/app.c"], accepted)
+        errors = main._behavior_errors("App/app.c", bad, accepted)
+        joined = "\n".join(errors)
+        self.assertIn("app RUN изменение скважности", joined)
+        self.assertIn("app отказ платы PWM", joined)
+        self.assertIn("diagnostics без дубля", joined)
+
+    def test_v46_mechanical_system_includes(self):
+        from mktree import modelcheck
+        planned = ["App/pwm_output.h", "Config/config.h", "Board/board_api.h"]
+        code = """/* Ведущий комментарий сохранить. */
+bool pwm_output_is_enabled(void) {
+    uint8_t duty_percent = 50;
+    return PWM_FREQ_MAX_HZ > PWM_FREQ_MIN_HZ &&
+           board_pwm_apply(PWM_FREQ_MIN_HZ, duty_percent, true);
+}
+"""
+        fixed = modelcheck.normalize_code("App/pwm_output.c", code, planned)
+        self.assertTrue(fixed.startswith("/* Ведущий комментарий сохранить. */"))
+        self.assertIn('#include "Config/config.h"', fixed)
+        self.assertIn('#include "Board/board_api.h"', fixed)
+        self.assertIn('#include "App/pwm_output.h"', fixed)
+        self.assertEqual(fixed.count("config.h"), 1)
+        self.assertEqual(fixed.count("board_api.h"), 1)
+        # Эквивалентная короткая форма не дублируется папковой.
+        equivalent = '#include "config.h"\n#include "Config/config.h"\n' + code
+        fixed2 = modelcheck.normalize_code("App/pwm_output.c", equivalent, planned)
+        self.assertEqual(fixed2.count("config.h"), 1)
+        # Локальный define не тянет Config и не создаёт переопределение.
+        local = "#define PWM_FREQ_MAX_HZ (10)\nbool x(void) { return PWM_FREQ_MAX_HZ > 1; }\n"
+        self.assertNotIn("config.h", modelcheck.normalize_code(
+            "App/pwm_output.c", local, planned))
+        # Незапланированный заголовок по символу не добавляется.
+        self.assertNotIn("board_api.h", modelcheck.normalize_code(
+            "App/pwm_output.c", code, ["App/pwm_output.h", "Config/config.h"]))
+        # Чистая логика: board_* ошибка логики, Board механически не добавляем.
+        state_code = '#include "state_machine.h"\nvoid x(void) { board_hmi_show(0, false); }\n'
+        fixed_state = modelcheck.normalize_code(
+            "App/state_machine.c", state_code,
+            ["App/state_machine.h", "Board/board_api.h"])
+        self.assertNotIn("board_api.h", fixed_state)
+        # Контрактные символы App тянут только запланированные заголовки.
+        app_code = "void x(void) { pwm_output_init(); diagnostics_init(); }\n"
+        fixed_app = modelcheck.normalize_code(
+            "App/app.c", app_code,
+            ["App/app.h", "App/pwm_output.h", "App/diagnostics.h"])
+        self.assertIn('#include "App/pwm_output.h"', fixed_app)
+        self.assertIn('#include "App/diagnostics.h"', fixed_app)
+        self.assertIn('#include "App/app.h"', fixed_app)
+        # Папковый запланированный путь валиден, незапланированный нет.
+        self.assertEqual(modelcheck.file_errors(
+            "App/pwm_output.c", fixed, planned), [])
+        bad_path = '#include "Elsewhere/config.h"\nbool x(void) { return true; }\n'
+        self.assertIn("незапланированным путём", "\n".join(
+            modelcheck.file_errors("App/pwm_output.c", bad_path, planned)))
+
+    def test_v46_normalized_pwm_without_includes_passes_behavior(self):
+        from mktree import modelcheck
+        accepted = main.system_model_files(self._state())
+        planned = sorted(accepted) + ["App/pwm_output.c"]
+        code = """
+static bool enabled_state;
+void pwm_output_init(void) { enabled_state = false; }
+uint32_t pwm_output_clamp_frequency(uint32_t frequency_hz) {
+    if (frequency_hz < PWM_FREQ_MIN_HZ) return PWM_FREQ_MIN_HZ;
+    if (frequency_hz > PWM_FREQ_MAX_HZ) return PWM_FREQ_MAX_HZ;
+    return frequency_hz;
+}
+uint8_t pwm_output_clamp_duty(uint8_t duty_percent) {
+    return duty_percent > 100 ? 100 : duty_percent;
+}
+bool pwm_output_apply(pwm_output_command_t command) {
+    if (!command.valid || command.frequency_hz < PWM_FREQ_MIN_HZ ||
+        command.frequency_hz > PWM_FREQ_MAX_HZ || command.duty_percent > 100) {
+        enabled_state = false;
+        (void)board_pwm_apply(command.frequency_hz, command.duty_percent, false);
+        return false;
+    }
+    if (!command.enabled) {
+        enabled_state = false;
+        (void)board_pwm_apply(command.frequency_hz, command.duty_percent, false);
+        return true;
+    }
+    enabled_state = board_pwm_apply(command.frequency_hz,
+                                    command.duty_percent, true);
+    return enabled_state;
+}
+bool pwm_output_is_enabled(void) { return enabled_state; }
+"""
+        fixed = modelcheck.normalize_code(
+            "App/pwm_output.c", code, planned, accepted)
+        self.assertIn('#include "Config/config.h"', fixed)
+        self.assertEqual(main._candidate_errors(
+            "App/pwm_output.c", fixed, accepted, planned), [])
+
+    def test_v46_truth_tables_and_packet_sizes(self):
+        state = self._state()
+        accepted = main.system_model_files(state)
+        planned = sorted(accepted) + [x["path"] for x in main.model_file_plan(state)]
+        prompts = {}
+        for brick in ("state_machine", "pwm_output", "digital_input"):
+            item = {"path": "App/%s.c" % brick, "brick": brick, "kind": "source"}
+            prompts[brick] = main._file_prompt(state, item, accepted, planned)
+        prompts["app"] = main._file_prompt(
+            state, {"path": "App/app.c", "brick": None, "kind": "app_source"},
+            accepted, planned)
+        self.assertIn("CONFIRM: !ready -> FAULT", prompts["state_machine"])
+        self.assertIn("ready без confirm и stop -> CONFIRM (удержание)",
+                      prompts["state_machine"])
+        self.assertIn("FAULT: reset_request", prompts["state_machine"])
+        self.assertIn("return false, is_enabled=false", prompts["pwm_output"])
+        self.assertIn("valid && !enabled", prompts["pwm_output"])
+        self.assertIn("return = результат платы", prompts["pwm_output"])
+        self.assertIn("candidate_since НЕ сбрасывать", prompts["digital_input"])
+        self.assertIn("debounce_ms=0", prompts["digital_input"])
+        self.assertIn("!valid -> {valid=false", prompts["digital_input"])
+        self.assertIn("Таблица App:", prompts["app"])
+        self.assertIn("RUN и плата отказала", prompts["app"])
+        self.assertLess(len(prompts["state_machine"]), 3500)
+        self.assertLess(len(prompts["pwm_output"]), 4000)
+        self.assertLess(len(prompts["digital_input"]), 2800)
+        self.assertLess(len(prompts["app"]), 6000)
+        repair = main._file_prompt(
+            state, {"path": "App/digital_input.c", "brick": "digital_input",
+                    "kind": "source"}, accepted, planned,
+            errors=["[behavior] поведенческий тест файла упал: " +
+                    "; ".join(["FAIL частые вызовы"] * 13)])
+        self.assertEqual(repair.count("FAIL частые вызовы"), 1)
+        self.assertIn("×13", repair)

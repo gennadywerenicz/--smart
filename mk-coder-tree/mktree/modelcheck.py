@@ -140,8 +140,9 @@ def extract_files(text):
     duplicates = []
 
     def normalize(code):
-        return re.sub(r'#include\s+"(?:App|Config|Board|Tests)/([^"]+)"',
-                      r'#include "\1"', code)
+        # Папковый и короткий include эквивалентны при -I App/Config/Board;
+        # форму модели не переписываем без нужды.
+        return code
     pattern = re.compile(
         r"(?:^|\n)#{1,4}\s*`?(" + PATH_RE + r")`?\s*\n+```(?:c|C)?\s*\n(.*?)```",
         re.S)
@@ -523,19 +524,84 @@ def _truncate_trailing_prose(code):
     return code
 
 
-def normalize_code(path, code, planned_paths=()):
+_CONFIG_MACROS = {
+    "ACCEPT_FAULT_MS", "ADC_CHANNELS", "CAN_BAUD", "CAN_IDS", "CONFIRM_MS",
+    "CONTROL_PERIOD_MS", "DAC_MAX_V", "DAC_MIN_V", "DAC_STEP_V",
+    "DEBOUNCE_MS", "DIGITAL_CHANNELS", "DIGITAL_MAX_HZ", "ENCODER_MAX_HZ",
+    "ENV_TEMP_MAX_C", "ENV_TEMP_MIN_C", "FAULT_TIME_MS", "HYSTERESIS",
+    "JOURNAL_EVENTS", "LINK_TIMEOUT_MS", "LOG_DAYS", "LOG_EVENTS",
+    "LOG_PERIOD_MS", "LOG_RECORDS", "LOGIC_CURRENT_MA", "MAX_ON_S",
+    "MEAS_ACCURACY", "MEAS_MAX", "MEAS_MIN", "MIN_ON_S",
+    "MOTOR_POLE_PAIRS", "MOTOR_SPEED_MAX_RPM", "OUTPUT_CURRENT_A",
+    "OUTPUT_CURRENT_MA", "OVERTEMP_C", "PROTECT_LIMIT_A",
+    "PROTECT_LIMIT_C", "PROTECT_LIMIT_KPA", "PULSE_MAX_HZ", "PULSE_MIN_HZ",
+    "PULSE_TIMEOUT_MS", "PWM_CHANNELS", "PWM_FREQ_HZ", "PWM_FREQ_MAX_HZ",
+    "PWM_FREQ_MIN_HZ", "PWM_STEP_PERCENT", "RADIO_TIMEOUT_MS", "RAMP_S",
+    "SCOPE_BANDWIDTH_HZ", "SCOPE_INPUT_MAX_V", "SCOPE_RECORD_MS",
+    "SCOPE_SAMPLE_RATE_HZ", "SETTINGS_BYTES", "SLEEP_CURRENT_UA",
+    "SMPS_OUTPUT_CURRENT_A", "SMPS_OUTPUT_V", "SMPS_RIPPLE_MV",
+    "SNAPSHOT_POST_S", "SNAPSHOT_PRE_S", "SUPPLY_MAX_V", "SUPPLY_MIN_V",
+    "UART_BAUD",
+}
+
+_CONTRACT_SYMBOL_PATTERNS = {
+    "App/state_machine.h": r"(?:state_machine_\w+|STATE_(?:OFF|IDLE|CONFIRM|RUN|FAULT))",
+    "App/pwm_output.h": r"pwm_output_\w+",
+    "App/diagnostics.h": r"(?:diagnostics_\w+|DIAGNOSTICS_\w+)",
+    "App/storage.h": r"storage_\w+",
+    "App/digital_input.h": r"digital_input_\w+",
+    "App/app.h": r"(?:app_(?:init|update|get_state|inputs_t|outputs_t)|APP_DIAGNOSTIC_\w+)",
+    "Board/board_api.h": r"(?:board_\w+|BOARD_\w+)",
+}
+
+
+def _include_basenames(code):
+    return [os.path.basename(inc)
+            for inc in re.findall(r'#include\s+"([^"]+)"', code)]
+
+
+def _dedupe_equivalent_includes(code):
+    """Один заголовок один раз, даже если модель дала config.h и Config/config.h."""
+    seen = set()
+    lines = []
+    for line in code.splitlines():
+        match = re.match(r'\s*#include\s+"([^"]+)"', line)
+        if match:
+            base = os.path.basename(match.group(1))
+            if base in seen:
+                continue
+            seen.add(base)
+        lines.append(line)
+    return "\n".join(lines) + ("\n" if code.endswith("\n") else "")
+
+
+def _declared_symbols(header_code):
+    """Имена из системного заголовка: define, типы и объявления функций."""
+    clean = _strip_comments(header_code or "")
+    symbols = set(re.findall(r"#define\s+([A-Za-z_]\w*)", clean))
+    symbols.update(re.findall(r"\b([A-Za-z_]\w*_t)\b", clean))
+    symbols.update(re.findall(r"\b(STATE_[A-Z]+)\b", clean))
+    for name in re.findall(
+            r"(?m)^\s*(?:[A-Za-z_][\w\s\*]*?)\b([A-Za-z_]\w*)\s*\([^;{}]*\)\s*;",
+            clean):
+        if name not in ("if", "while", "for", "switch"):
+            symbols.add(name)
+    return symbols
+
+
+def normalize_code(path, code, planned_paths=(), known_files=None):
     """Механические исправления, ради которых модель гонять не надо.
 
-    Include с папкой, отсутствующий свой заголовок и прямые stdint/stdbool
-    чинит система. Логику модель всё равно пишет сама.
+    Проза вокруг кода, дубли typedef/include и отсутствующие системные
+    include по реально используемым символам чинит система. Логику модель
+    всё равно пишет сама. Include добавляется только для запланированного
+    заголовка и только если эквивалентной формы ещё нет.
     """
     fenced = extract_first_code_block(code)
     if fenced is not None:
         code = fenced
     elif path.endswith((".c", ".h")):
         code = _truncate_trailing_prose(code)
-    code = re.sub(r'#include\s+"(?:App|Config|Board|Tests)/([^"]+)"',
-                  r'#include "\1"', code)
     if path.endswith(".c"):
         # Модель часто копирует typedef из системного заголовка в исходник.
         # Типы контракта уже объявлены заголовком: дубли убирает система.
@@ -546,29 +612,81 @@ def normalize_code(path, code, planned_paths=()):
         code = re.sub(
             r"typedef\s+(?:enum|struct)\s*\{.*?\}\s*(?:%s)\s*;\s*" % contract_types,
             "", code, flags=re.S)
-    if os.path.basename(path) in ("state_machine.c", "diagnostics.c",
-                                   "digital_input.c"):
+    pure_logic = os.path.basename(path) in (
+        "state_machine.c", "diagnostics.c", "digital_input.c")
+    if pure_logic:
         # Чистая логика: чужие заголовки механически убираем, вызовы чужих
-        # модулей всё равно поймает компиляция/валидатор.
+        # модулей всё равно поймает компиляция/валидатор. Board сюда не
+        # добавляем даже при board_* в коде: это ошибка логики, не стыка.
         own = os.path.splitext(os.path.basename(path))[0] + ".h"
         code = re.sub(
-            r'(?m)^\s*#include\s+"(?!(?:%s)")[^"]+"\s*\n' % re.escape(own),
+            r'(?m)^\s*#include\s+"(?!(?:[^"]*/)?%s")[^"]+"\s*\n' % re.escape(own),
             "", code)
-    planned_bases = {os.path.basename(p) for p in planned_paths}
+    code = _dedupe_equivalent_includes(code)
+
+    planned = [p for p in (planned_paths or ()) if p.endswith(".h")]
+    if known_files:
+        planned += [p for p in known_files if p.endswith(".h") and p not in planned]
+    planned_by_base = {os.path.basename(p): p for p in planned}
+    included = set(_include_basenames(code))
+    # Символы ищем вне комментариев и строк: упоминание в пояснении не стык.
+    searchable = re.sub(r'"(?:\\.|[^"\\])*"', '""', _strip_comments(code))
+    searchable = re.sub(r"'(?:\\.|[^'\\])'", "' '", searchable)
+    locally_defined = set(re.findall(r"#define\s+([A-Za-z_]\w*)", searchable))
     prefix = []
-    if re.search(r"\b(u?int(8|16|32|64)_t|size_t)\b", code) and \
+
+    def add_include(header_path):
+        if header_path in planned and os.path.basename(header_path) not in included:
+            prefix.append('#include "%s"' % header_path)
+            included.add(os.path.basename(header_path))
+
+    if re.search(r"\b(u?int(8|16|32|64)_t|size_t)\b", searchable) and \
             "#include <stdint.h>" not in code and "#include <stddef.h>" not in code:
         prefix.append("#include <stdint.h>")
-    if re.search(r"\bbool\b", code) and "#include <stdbool.h>" not in code:
+    if re.search(r"\bbool\b", searchable) and "#include <stdbool.h>" not in code:
         prefix.append("#include <stdbool.h>")
+
+    if not pure_logic:
+        # Config: точные макросы принятого config.h, если он известен;
+        # иначе только известные цифры ТЗ, а не любое слово капсом.
+        if "Config/config.h" in planned:
+            config_symbols = set()
+            if known_files and "Config/config.h" in known_files:
+                config_symbols = _declared_symbols(known_files["Config/config.h"])
+            config_symbols |= _CONFIG_MACROS
+            used = [name for name in config_symbols
+                    if name not in locally_defined and
+                    re.search(r"\b%s\b" % re.escape(name), searchable)]
+            if used:
+                add_include("Config/config.h")
+        # Контрактные и прочие запланированные заголовки по символам.
+        for header_path in planned:
+            if header_path == "Config/config.h" or header_path == path:
+                continue
+            if os.path.basename(header_path) in included:
+                continue
+            symbols = set()
+            if known_files and header_path in known_files:
+                symbols = _declared_symbols(known_files[header_path])
+            pattern = _CONTRACT_SYMBOL_PATTERNS.get(header_path)
+            if not pattern:
+                stem = os.path.splitext(os.path.basename(header_path))[0]
+                if stem not in ("app", "config", "board_api"):
+                    pattern = r"%s_\w+" % re.escape(stem)
+            used_pattern = bool(pattern and re.search(
+                r"\b(?:%s)\b" % pattern, searchable))
+            used_symbol = any(
+                name not in locally_defined and
+                re.search(r"\b%s\b" % re.escape(name), searchable)
+                for name in symbols)
+            if used_pattern or used_symbol:
+                add_include(header_path)
+
     if path.endswith(".c") and not path.startswith("Tests/"):
         own = os.path.splitext(os.path.basename(path))[0] + ".h"
-        if own in planned_bases and ('#include "%s"' % own) not in code:
-            prefix.append('#include "%s"' % own)
+        if own in planned_by_base:
+            add_include(planned_by_base[own])
     if prefix:
-        # Для заголовка вставки после include guard, иначе guard перестаёт
-        # защищать от повторного включения системных заголовков безвредно,
-        # но порядок читается хуже.
         lines = code.splitlines()
         insert_at = 0
         if path.endswith(".h"):
@@ -576,6 +694,34 @@ def normalize_code(path, code, planned_paths=()):
                 if line.strip().startswith("#define") and "_H" in line:
                     insert_at = idx + 1
                     break
+        # Вставляем после существующих include, сохраняя комментарии и
+        # порядок модели; ведущий комментарий файла остаётся первым.
+        last_include = None
+        for idx, line in enumerate(lines):
+            if re.match(r"\s*#include\s+[<\"]", line):
+                last_include = idx
+            elif last_include is not None and line.strip():
+                break
+        if last_include is not None:
+            insert_at = max(insert_at, last_include + 1)
+        elif insert_at == 0:
+            # Ведущий комментарий файла остаётся первым.
+            in_block = False
+            for idx, line in enumerate(lines):
+                stripped = line.strip()
+                if in_block:
+                    insert_at = idx + 1
+                    if "*/" in stripped:
+                        in_block = False
+                    continue
+                if not stripped or stripped.startswith("//"):
+                    insert_at = idx + 1
+                    continue
+                if stripped.startswith("/*"):
+                    insert_at = idx + 1
+                    in_block = "*/" not in stripped[2:]
+                    continue
+                break
         lines[insert_at:insert_at] = prefix
         code = "\n".join(lines) + "\n"
     return code
@@ -608,11 +754,14 @@ def file_errors(path, code, planned_paths):
         errs.append("заглушки/«Добавьте» запрещены")
     # Плотность и форма комментариев файл не блокируют.
     planned_bases = {os.path.basename(p) for p in planned_paths}
+    planned_set = set(planned_paths)
     for inc in re.findall(r'#include\s+"([^"]+)"', code):
-        if "/" in inc:
-            errs.append("include только именем файла, без папки: %s" % inc)
-        if os.path.basename(inc) not in planned_bases:
+        # Короткая форма и запланированный путь эквивалентны: компилятор
+        # получает -I корня и папок App/Config/Board/Tests.
+        if inc not in planned_set and os.path.basename(inc) not in planned_bases:
             errs.append("include несуществующего файла %s" % inc)
+        elif "/" in inc and inc not in planned_set:
+            errs.append("include с незапланированным путём: %s" % inc)
     if path.endswith(".h") and "#ifndef" not in code:
         errs.append("заголовок без include guard")
     if path.endswith(".h") and _function_bodies(code):

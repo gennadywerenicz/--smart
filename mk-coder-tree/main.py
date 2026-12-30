@@ -20,6 +20,7 @@
 «назад» возвращает предыдущий вопрос.
 """
 import os
+import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -349,10 +350,7 @@ def model_errors(text, meta=None, state=None, compile_check=False):
     if compile_check:
         errs.extend(modelcheck.compile_errors(files))
     # Один и тот же косяк не печатать пять раз.
-    unique = []
-    for err in errs:
-        if err not in unique:
-            unique.append(err)
+    unique = _dedupe_errors(errs)
     return unique
 
 def cmd_validate_model(directory):
@@ -813,7 +811,7 @@ def _syntax_errors(path, code, known_files):
             os.makedirs(os.path.dirname(full), exist_ok=True)
             with open(full, "w", encoding="utf-8") as f:
                 f.write(text)
-        includes = []
+        includes = ["-I", tmp]
         for section in ("App", "Config", "Board", "Tests"):
             includes += ["-I", os.path.join(tmp, section)]
         target = os.path.join(tmp, path)
@@ -1292,6 +1290,120 @@ bool board_radio_link_transfer(const uint8_t *data, size_t length) {
 '''
 
 
+
+def _reference_dependency_sources(accepted):
+    """Правильные зависимости только для оценки App/app.c.
+
+    Реальные выбранные state/pwm/diagnostics могут быть дефектны; их дефекты
+    подписываются на своих файлах и в общей проверке проекта. Для app.c
+    подставляем системные эталоны по наличию контрактных заголовков, чтобы
+    не наказывать интеграцию за чужие ошибки и не маскировать её собственные.
+    """
+    accepted = accepted or {}
+    refs = {}
+    if "App/state_machine.h" in accepted:
+        refs["App/state_machine.c"] = r'''
+#include "state_machine.h"
+static state_machine_state_t current_state = STATE_OFF;
+void state_machine_init(void) { current_state = STATE_OFF; }
+state_machine_state_t state_machine_get_state(void) { return current_state; }
+void state_machine_update(state_machine_inputs_t inputs,
+                          state_machine_outputs_t *outputs) {
+    bool ready = inputs.valid && inputs.power_good &&
+                 inputs.command_valid && !inputs.fault;
+    switch (current_state) {
+        case STATE_OFF:
+            if (ready) current_state = STATE_IDLE;
+            break;
+        case STATE_IDLE:
+            if (!ready) current_state = STATE_FAULT;
+            else if (inputs.start_request && !inputs.stop_request)
+                current_state = STATE_CONFIRM;
+            break;
+        case STATE_CONFIRM:
+            if (!ready) current_state = STATE_FAULT;
+            else if (inputs.stop_request) current_state = STATE_IDLE;
+            else if (inputs.confirm) current_state = STATE_RUN;
+            break;
+        case STATE_RUN:
+            if (!ready) current_state = STATE_FAULT;
+            else if (inputs.stop_request) current_state = STATE_IDLE;
+            break;
+        case STATE_FAULT:
+            if (inputs.reset_request && inputs.valid && inputs.power_good &&
+                !inputs.fault)
+                current_state = STATE_OFF;
+            break;
+    }
+    outputs->state = current_state;
+    outputs->output_enabled = (current_state == STATE_RUN);
+}
+'''
+    if "App/pwm_output.h" in accepted:
+        refs["App/pwm_output.c"] = r'''
+#include "pwm_output.h"
+#include "config.h"
+#include "board_api.h"
+#ifndef PWM_FREQ_MIN_HZ
+#define PWM_FREQ_MIN_HZ (1)
+#endif
+#ifndef PWM_FREQ_MAX_HZ
+#define PWM_FREQ_MAX_HZ (200000)
+#endif
+static bool enabled_state;
+void pwm_output_init(void) { enabled_state = false; }
+uint32_t pwm_output_clamp_frequency(uint32_t frequency_hz) {
+    if (frequency_hz < PWM_FREQ_MIN_HZ) return PWM_FREQ_MIN_HZ;
+    if (frequency_hz > PWM_FREQ_MAX_HZ) return PWM_FREQ_MAX_HZ;
+    return frequency_hz;
+}
+uint8_t pwm_output_clamp_duty(uint8_t duty_percent) {
+    return duty_percent > 100 ? 100 : duty_percent;
+}
+bool pwm_output_apply(pwm_output_command_t command) {
+    if (!command.valid || command.frequency_hz < PWM_FREQ_MIN_HZ ||
+        command.frequency_hz > PWM_FREQ_MAX_HZ || command.duty_percent > 100) {
+        enabled_state = false;
+        (void)board_pwm_apply(command.frequency_hz, command.duty_percent, false);
+        return false;
+    }
+    if (!command.enabled) {
+        enabled_state = false;
+        (void)board_pwm_apply(command.frequency_hz, command.duty_percent, false);
+        return true;
+    }
+    enabled_state = board_pwm_apply(command.frequency_hz,
+                                    command.duty_percent, true);
+    return enabled_state;
+}
+bool pwm_output_is_enabled(void) { return enabled_state; }
+'''
+    if "App/diagnostics.h" in accepted:
+        refs["App/diagnostics.c"] = r'''
+#include "diagnostics.h"
+static uint32_t count_state;
+static uint16_t last_code_state;
+static uint32_t last_time_state;
+void diagnostics_init(void) { diagnostics_clear(); }
+void diagnostics_record(uint16_t code, uint32_t now_ms) {
+    if (count_state != UINT32_MAX) count_state++;
+    last_code_state = code;
+    last_time_state = now_ms;
+}
+uint32_t diagnostics_count(void) { return count_state; }
+uint16_t diagnostics_last_code(void) { return last_code_state; }
+uint32_t diagnostics_last_time_ms(void) { return last_time_state; }
+bool diagnostics_has_fault(void) {
+    return last_code_state != DIAGNOSTICS_CODE_OK;
+}
+void diagnostics_clear(void) {
+    count_state = 0;
+    last_code_state = DIAGNOSTICS_CODE_OK;
+    last_time_state = 0;
+}
+'''
+    return refs
+
 def _behavior_errors(path, code, accepted):
     """Скомпилировать файл с системным тестом поведения и запустить его."""
     import shutil, subprocess, tempfile
@@ -1308,16 +1420,21 @@ def _behavior_errors(path, code, accepted):
     files = dict(accepted)
     files[path] = code
     sources = [path]
+    if os.path.basename(path) == "app.c":
+        # Только оценка app.c: зависимости эталонные, реальные файлы проекта
+        # не меняются и общая host-проверка по-прежнему честно падает.
+        for rel, text in _reference_dependency_sources(accepted).items():
+            files[rel] = text
+            if rel not in sources:
+                sources.append(rel)
     if os.path.basename(path) in ("pwm_output.c", "app.c") and \
             "Board/board_api.h" in files:
         files["Board/recording_stub.c"] = _recording_board_stub()
         sources.append("Board/recording_stub.c")
     elif "Board/board_stub.c" in files:
         sources.append("Board/board_stub.c")
-    if os.path.basename(path) == "app.c":
-        for rel in sorted(files):
-            if rel.startswith("App/") and rel.endswith(".c") and rel != path:
-                sources.append(rel)
+    # Прочие App/*.c в оценку app.c не тянем: контракт App знает только
+    # state/pwm/diagnostics и Board/HMI; чужие дефекты не её вина.
     with tempfile.TemporaryDirectory(prefix="mktree-behavior-") as tmp:
         for rel, text in files.items():
             full = os.path.join(tmp, rel)
@@ -1328,7 +1445,7 @@ def _behavior_errors(path, code, accepted):
         os.makedirs(os.path.dirname(test_path), exist_ok=True)
         with open(test_path, "w", encoding="utf-8") as f:
             f.write(source)
-        includes = []
+        includes = ["-I", tmp]
         for section in ("App", "Config", "Board", "Tests"):
             includes += ["-I", os.path.join(tmp, section)]
         binary = os.path.join(tmp, "behavior_test")
@@ -1345,7 +1462,8 @@ def _behavior_errors(path, code, accepted):
                               stderr=subprocess.STDOUT, text=True, timeout=10)
         if proc.returncode:
             lines = [line for line in proc.stdout.strip().splitlines() if line.strip()]
-            return ["[behavior] поведенческий тест файла упал: " + "; ".join(lines[-16:])]
+            return ["[behavior] поведенческий тест файла упал: " +
+                    "; ".join(_dedupe_fail_lines(lines))]
     return []
 
 
@@ -1359,7 +1477,7 @@ def _candidate_errors(path, code, accepted, planned):
     if not syntax:
         errors += [err for err in _behavior_errors(path, code, accepted)
                    if err not in errors]
-    return errors
+    return _dedupe_errors(errors)
 
 
 def _error_category(error):
@@ -1381,6 +1499,86 @@ def _error_category(error):
         return "behavior"
     return None
 
+
+
+def _fail_messages(text):
+    """Уникальные FAIL из ошибки/вывода в исходном порядке, с числом повторов."""
+    raw = str(text or "")
+    messages = []
+    for line in raw.splitlines():
+        line = line.strip()
+        if line.startswith("FAIL "):
+            messages.append(line[5:].strip())
+    if not messages and "FAIL " in raw:
+        tail = raw.split("FAIL ", 1)[1]
+        messages = [part.strip() for part in tail.split("; FAIL ")]
+    counts = {}
+    order = []
+    for message in messages:
+        message = re.sub(r"\s+×\d+$", "", message).strip()
+        if not message:
+            continue
+        if message not in counts:
+            counts[message] = 0
+            order.append(message)
+        counts[message] += 1
+    return [(message, counts[message]) for message in order]
+
+
+def _dedupe_fail_lines(lines):
+    return ["FAIL %s%s" % (message, " ×%d" % count if count > 1 else "")
+            for message, count in _fail_messages("\n".join(lines))]
+
+
+def _dedupe_error(error):
+    """Одна причина один раз; повторы FAIL помечаются ×N, порядок сохраняется."""
+    text = str(error)
+    failures = _fail_messages(text)
+    if failures and ("FAIL " in text):
+        prefix = text.split("FAIL ", 1)[0].rstrip()
+        joined = "; ".join(
+            "FAIL %s%s" % (message, " ×%d" % count if count > 1 else "")
+            for message, count in failures)
+        return (prefix + " " + joined).strip() if prefix else joined
+    if "\n" in text:
+        seen = set()
+        lines = []
+        for line in text.splitlines():
+            if line in seen:
+                continue
+            seen.add(line)
+            lines.append(line)
+        return "\n".join(lines)
+    return text
+
+
+def _dedupe_errors(errors):
+    result = []
+    for error in errors or []:
+        error = _dedupe_error(error)
+        if error not in result:
+            result.append(error)
+    return result
+
+
+def _behavior_failure_count(errors_or_candidate):
+    """Число уникальных провалов поведения; старый state без поля допустим."""
+    if isinstance(errors_or_candidate, dict):
+        errors = errors_or_candidate.get("errors")
+        if errors is None:
+            try:
+                return int(errors_or_candidate.get("behavior_failure_count", 0))
+            except (TypeError, ValueError):
+                return 0
+    else:
+        errors = errors_or_candidate
+    total = 0
+    for error in errors or []:
+        if _error_category(error) != "behavior":
+            continue
+        failures = _fail_messages(error)
+        total += len(failures) if failures else 1
+    return total
 
 def _defect_weight(error):
     """Цена недостатка: опасное дороже неработающего, мелочь почти ничего."""
@@ -1441,12 +1639,15 @@ def _candidate_key(candidate):
                           if _error_category(err) == "behavior")
     broken = sum(1 for d in defects if d["weight"] == 50)
     score = sum(d["weight"] for d in defects)
-    return (dangerous, compile_broken, behavior_broken, broken, score,
-            -candidate.get("attempt", 0))
+    # Штраф поведения остаётся 50, но 2 уникальных провала лучше 16:
+    # иначе более поздняя попытка побеждала заведомо худший вариант.
+    failure_count = _behavior_failure_count(candidate)
+    return (dangerous, compile_broken, behavior_broken, failure_count,
+            broken, score, -candidate.get("attempt", 0))
 
 
 def _select_candidate(candidates):
-    """Лучший вариант: опасное, компиляция, поведение, поломки, штраф."""
+    """Лучший вариант: опасное, компиляция, поведение и число его провалов."""
     return min(candidates, key=_candidate_key) if candidates else None
 
 def _write_defects(root, file_state, final_errors=None):
@@ -1461,21 +1662,26 @@ def _write_defects(root, file_state, final_errors=None):
             continue
         # Веса пересчитываем текущим классификатором: старый state.json
         # не должен тащить штраф 1 за компиляцию или stale architecture.
-        defects = _defects(rec.get("errors", [])) if rec.get("errors") \
-            else rec.get("defects", [])
+        errors = _dedupe_errors(rec.get("errors", []))
+        defects = _defects(errors) if errors else [
+            {"weight": d.get("weight", 1), "text": _dedupe_error(d.get("text", ""))}
+            for d in rec.get("defects", [])]
         if not defects:
             continue
         score = sum(d["weight"] for d in defects)
         total += score
         dangerous += sum(1 for d in defects if d["weight"] == 100)
         broken += sum(1 for d in defects if d["weight"] == 50)
+        failure_count = _behavior_failure_count(errors if errors else rec)
         lines += ["## %s" % path,
-                  "Выбран вариант: %s; попытка: %s; штраф: %d" % (
+                  "Выбран вариант: %s; попытка: %s; штраф: %d%s" % (
                       rec.get("selected_source", rec.get("status", "не указан")),
-                      rec.get("selected_attempt", rec.get("attempts", "?")), score)]
+                      rec.get("selected_attempt", rec.get("attempts", "?")), score,
+                      "; уникальных провалов поведения: %d" % failure_count
+                      if failure_count else "")]
         lines += ["- [%d] %s" % (d["weight"], d["text"]) for d in defects]
         lines.append("")
-    final_defects = _defects(final_errors or [])
+    final_defects = _defects(_dedupe_errors(final_errors or []))
     if final_defects:
         lines += ["## Общая проверка проекта"]
         lines += ["- [%d] %s" % (d["weight"], d["text"]) for d in final_defects]
@@ -1538,16 +1744,22 @@ def _architecture_slice(architecture, item):
 
 
 def _repair_contract_lines(item):
-    """Короткий контракт ремонта: слабой модели не нужен весь проект заново."""
+    """Точная таблица истинности контрактного файла вместо прозы.
+
+    Таблица совпадает с системными behavior-тестами: слабая модель должна
+    переписать условия, а не угадывать семантику по абзацу.
+    """
     return {
         "state_machine": [
-            "Переходы: OFF->IDLE только valid && power_good && command_valid && !fault; "
-            "IDLE->CONFIRM только start_request при тех же условиях; "
-            "CONFIRM->RUN только confirm при тех же условиях и без stop_request; "
-            "CONFIRM без confirm удерживается; при stop_request -> IDLE; при fault/!valid/!power_good/!command_valid -> FAULT; "
-            "RUN при stop_request -> IDLE; "
-            "RUN при fault || !valid || !power_good || !command_valid -> FAULT; "
-            "FAULT->OFF только reset_request && valid && power_good && !fault.",
+            "Таблица истинности: ready = valid && power_good && command_valid && !fault; "
+            "output_enabled=true только в STATE_RUN, в остальных false.",
+            "init -> STATE_OFF. OFF: ready -> IDLE; !ready -> OFF.",
+            "IDLE: !ready -> FAULT; ready && start_request && !stop_request -> CONFIRM; иначе IDLE.",
+            "CONFIRM: !ready -> FAULT; ready && stop_request -> IDLE; "
+            "ready && confirm && !stop_request -> RUN; ready без confirm и stop -> CONFIRM (удержание).",
+            "RUN: !ready -> FAULT; ready && stop_request -> IDLE; иначе RUN.",
+            "FAULT: reset_request && valid && power_good && !fault -> OFF; иначе FAULT. "
+            "FAULT напрямую в IDLE/RUN запрещён.",
             "outputs->state и outputs->output_enabled задавай только ПОСЛЕ switch: "
             "outputs->state = current_state; "
             "outputs->output_enabled = (current_state == STATE_RUN);",
@@ -1558,11 +1770,18 @@ def _repair_contract_lines(item):
         ],
         "pwm_output": [
             "Реализуй ровно init/clamp_frequency/clamp_duty/apply/is_enabled из заголовка.",
-            "Недостоверная или вне пределов команда apply: enabled=false, вызвать "
-            "board_pwm_apply(..., false), вернуть false; enabled=false при valid=true: "
-            "вызвать board_pwm_apply(..., false), вернуть true.",
-            "Изменение частоты/скважности при enabled каждый раз применяй через "
-            "board_pwm_apply с новыми значениями, не только по фронту enable.",
+            "Таблица clamp: frequency < PWM_FREQ_MIN_HZ -> PWM_FREQ_MIN_HZ; "
+            "frequency > PWM_FREQ_MAX_HZ -> PWM_FREQ_MAX_HZ; иначе frequency. "
+            "duty > 100 -> 100; иначе duty.",
+            "Таблица apply: !valid || frequency вне [PWM_FREQ_MIN_HZ..PWM_FREQ_MAX_HZ] || "
+            "duty > 100 -> board_pwm_apply(..., false), return false, is_enabled=false "
+            "(даже если PWM был включён; команду молча не ограничивать).",
+            "valid && !enabled -> board_pwm_apply(..., false), return true, is_enabled=false.",
+            "valid && enabled && частота/скважность в пределах -> каждый вызов "
+            "board_pwm_apply(frequency_hz, duty_percent, true) с новыми значениями; "
+            "return = результат платы; is_enabled = результат платы.",
+            "init -> is_enabled=false. Изменение частоты/скважности при enabled "
+            "применять каждый раз, не только по фронту enable.",
         ],
         "diagnostics": [
             "Реализуй ровно init/record/count/last_code/last_time_ms/has_fault/clear; "
@@ -1573,13 +1792,17 @@ def _repair_contract_lines(item):
             "poly=0x1021 init=0xFFFF, для 123456789 результат 0x29B1; NULL/length=0 false.",
         ],
         "digital_input": [
-            "Реализуй ровно init/update; кандидат держится debounce_ms по now_ms, "
-            "частые повторные вызовы того же кандидата таймер не сбрасывают; "
-            "недостоверный вход не меняет стабильный уровень и сбрасывает кандидата.",
+            "Реализуй ровно init/update. Таблица: init(initial) -> stable=initial, кандидата нет.",
+            "!valid -> {valid=false, level=stable, changed=false}, кандидат сброшен, stable не меняется.",
+            "valid && raw == stable -> {valid=true, level=stable, changed=false}, кандидат сброшен.",
+            "valid && raw != stable, кандидата нет или кандидат другой -> candidate=raw, "
+            "candidate_since=now_ms; при debounce_ms=0 сразу stable=raw, changed=true; "
+            "иначе level=старый stable, changed=false.",
+            "valid && raw == candidate при частых вызовах -> candidate_since НЕ сбрасывать; "
+            "пока (uint32_t)(now_ms-candidate_since) < debounce_ms -> старый stable, changed=false; "
+            "при >= debounce_ms -> stable=raw, changed=true, кандидат сброшен.",
         ],
     }.get(item.get("brick"), [])
-
-
 def _app_file_prompt(state, accepted, errors=None):
     """Малый точный контракт интеграции App без всей архитектуры проекта."""
     bricks = [bid for bid, rec in state.get("bricks", {}).items()
@@ -1587,12 +1810,12 @@ def _app_file_prompt(state, accepted, errors=None):
     has_pwm = "pwm_output" in bricks
     has_diagnostics = "diagnostics" in bricks
     has_hmi = "hmi" in bricks
-    includes = ['#include "app.h"', '#include "state_machine.h"',
-                '#include "board_api.h"']
+    includes = ['#include "App/app.h"', '#include "App/state_machine.h"',
+                '#include "Board/board_api.h"']
     if has_pwm:
-        includes.append('#include "pwm_output.h"')
+        includes.append('#include "App/pwm_output.h"')
     if has_diagnostics:
-        includes.append('#include "diagnostics.h"')
+        includes.append('#include "App/diagnostics.h"')
     lines = [
         "КРИТИЧНО: напиши только один файл App/app.c на C. Без markdown и пояснений после кода.",
         "Комментируй по-русски как получится; сначала компилируемая логика, потом комментарии.",
@@ -1601,7 +1824,7 @@ def _app_file_prompt(state, accepted, errors=None):
     ]
     if errors:
         lines.append("ПРЕДЫДУЩИЙ ВАРИАНТ ОТКЛОНЁН. Напиши заново, закрыв ошибки:")
-        lines += ["- " + str(err).splitlines()[0] for err in errors]
+        lines += ["- " + str(err).splitlines()[0] for err in _dedupe_errors(errors)]
     lines += [
         "app_init ровно по шагам: board_init_safe(); state_machine_init();",
     ]
@@ -1650,6 +1873,13 @@ def _app_file_prompt(state, accepted, errors=None):
         "11) верни app_outputs_t {sm_out.state, output_enabled, fault}.",
         "app_get_state ровно: return state_machine_get_state();",
         "Прямой board_pwm_apply не вызывай: выход применяет только pwm_output_apply.",
+        "Таблица App: OFF/IDLE/CONFIRM -> PWM disable, output_enabled=false; "
+        "RUN и плата приняла PWM -> output_enabled=true, fault=false; "
+        "RUN и плата отказала -> output_enabled=false, fault=true; "
+        "fault/STATE_FAULT -> PWM disable + board_outputs_safe(), output_enabled=false.",
+        "Diagnostics: повторный update без смены состояния и без новой аварии -> записи нет; "
+        "новая авария -> одно APP_DIAGNOSTIC_FAULT; FAULT->OFF по reset -> одно "
+        "APP_DIAGNOSTIC_RESET; другая смена состояния -> одно APP_DIAGNOSTIC_STATE_CHANGE.",
     ]
     header_rels = ["App/app.h", "App/state_machine.h"]
     if has_pwm:
@@ -1692,7 +1922,7 @@ def _file_prompt(state, item, accepted, planned, errors=None, previous=None,
         if errors:
             lines += ["ПРЕДЫДУЩИЙ ВАРИАНТ ОТКЛОНЁН. Не копируй его: напиши файл заново, "
                       "закрыв именно эти ошибки:"]
-            lines += ["- " + e for e in errors]
+            lines += ["- " + e for e in _dedupe_errors(errors)]
         lines += contract_lines
         if item["brick"]:
             brick = BRICKS[item["brick"]]
@@ -1701,7 +1931,8 @@ def _file_prompt(state, item, accepted, planned, errors=None, previous=None,
         lines += ["Цифры ТЗ: " + ", ".join(
             "%s=%s %s" % (k, _fmt_num(v["value"]), v["unit"])
             for k, v in state.get("params", {}).items()),
-            "Include только именем файла, без папок."]
+            "Include только заголовки из пакета запланированным путём, например \"App/%s.h\"."
+            % item["brick"]]
         # Срез архитектуры в контрактный файл не кладём: список соседних
         # модулей заставляет 7B включать чужие заголовки и вызывать их.
         own_header = "App/%s.h" % item["brick"] if item["brick"] else None
@@ -1740,7 +1971,7 @@ def _file_prompt(state, item, accepted, planned, errors=None, previous=None,
         lines.append("Заголовок: include guard, типы и объявления; тел функций нет. API малый и проверяемый тестами.")
     elif item["kind"] == "source":
         own = path.rsplit("/", 1)[-1].replace(".c", ".h")
-        lines.append("Исходник: первая строка #include \"%s\"; затем config.h/board_api.h при необходимости; логика настоящая, пределы из Config." % own)
+        lines.append("Исходник: первая строка #include \"App/%s\"; затем \"Config/config.h\"/\"Board/board_api.h\" при необходимости; логика настоящая, пределы из Config." % own)
         if item["brick"] == "state_machine":
             lines += [
                 "Заголовок App/state_machine.h задала система: используй только state_machine_inputs_t/state_machine_outputs_t из него, коды command=0x01/0x02 не выдумывай.",
@@ -1791,8 +2022,8 @@ def _file_prompt(state, item, accepted, planned, errors=None, previous=None,
                   arch_slice,
                   "Всю архитектуру в контексте не держи: делай только этот файл."]
     lines.append("Планируемые файлы: " + ", ".join(planned))
-    lines.append("Включай только уже принятые заголовки ниже, свой заголовок, config.h и board_api.h; будущие файлы не включай.")
-    lines.append("Include только именем файла: #include \"config.h\", не #include \"Config/config.h\".")
+    lines.append("Включай только уже принятые заголовки ниже, свой заголовок, Config/config.h и Board/board_api.h; будущие файлы не включай.")
+    lines.append("Include запланированным путём: #include \"Config/config.h\", #include \"Board/board_api.h\", #include \"App/<модуль>.h\".")
     for rel in sorted(accepted):
         if not rel.endswith(".h"):
             continue
@@ -1866,7 +2097,7 @@ def _architecture_prompt(state, directory, planned, errors=None, previous=None):
     if errors:
         lines += ["", "ПРЕДЫДУЩАЯ АРХИТЕКТУРА ОТКЛОНЕНА. Не копируй её вслепую: "
                       "напиши исправленную архитектуру целиком и закрой ошибки:"]
-        lines += ["- " + e for e in errors]
+        lines += ["- " + e for e in _dedupe_errors(errors)]
     return "\n".join(lines)
 
 
@@ -1885,7 +2116,7 @@ def _ensure_architecture(state, directory, root, planned, model, ctx, predict,
             continue
         text = open(candidate_path, encoding="utf-8").read()
         patched = _architecture_with_system_decisions(text, state)
-        errors = modelcheck.architecture_errors(patched, state, planned)
+        errors = _dedupe_errors(modelcheck.architecture_errors(patched, state, planned))
         candidates.append({"code": patched, "errors": errors, "attempt": 0,
                            "model": model, "source": os.path.basename(candidate_path)})
         if not errors:
@@ -1898,6 +2129,7 @@ def _ensure_architecture(state, directory, root, planned, model, ctx, predict,
                 "selected_attempt": old.get("selected_attempt", 0),
                 "selected_source": os.path.basename(candidate_path),
                 "errors": [], "defects": [], "score": 0,
+                        "behavior_failure_count": 0,
                 "sha256": hashlib.sha256(patched.encode()).hexdigest(),
                 "model": old.get("model", model)}
             with open(state_path, "w", encoding="utf-8") as f:
@@ -1926,7 +2158,7 @@ def _ensure_architecture(state, directory, root, planned, model, ctx, predict,
             return None, 2
         text = _strip_outer_fence(raw).strip() + "\n"
         patched = _architecture_with_system_decisions(text, state)
-        errors = modelcheck.architecture_errors(patched, state, planned)
+        errors = _dedupe_errors(modelcheck.architecture_errors(patched, state, planned))
         if meta.get("done_reason") == "length":
             errors.append("архитектура обрезана лимитом токенов")
         candidates.append({"code": patched, "errors": errors, "attempt": attempt,
@@ -1938,6 +2170,7 @@ def _ensure_architecture(state, directory, root, planned, model, ctx, predict,
             file_state[path] = {"status": "accepted", "attempts": attempt,
                                 "selected_attempt": attempt, "selected_source": "attempt%d" % attempt,
                                 "errors": [], "defects": [], "score": 0,
+                        "behavior_failure_count": 0,
                                 "sha256": hashlib.sha256(text.encode()).hexdigest(),
                                 "model": attempt_model}
             with open(state_path, "w", encoding="utf-8") as f:
@@ -1963,8 +2196,10 @@ def _ensure_architecture(state, directory, root, planned, model, ctx, predict,
                         "attempts": attempts[-1],
                         "selected_attempt": best["attempt"],
                         "selected_source": best["source"],
-                        "errors": best["errors"], "defects": defects,
+                        "errors": _dedupe_errors(best["errors"]),
+                        "defects": defects,
                         "score": sum(d["weight"] for d in defects),
+                        "behavior_failure_count": _behavior_failure_count(best),
                         "sha256": hashlib.sha256(text.encode()).hexdigest(),
                         "model": best["model"]}
     with open(state_path, "w", encoding="utf-8") as f:
@@ -2094,9 +2329,9 @@ def _cmd_run_model_files_impl(directory, model="qwen2.5-coder:7b", predict=None,
         path = item["path"]
         if path not in accepted:
             continue
-        code = modelcheck.normalize_code(path, accepted[path], planned)
         known = dict(system_files)
         known.update({p: accepted[p] for p in accepted if p != path})
+        code = modelcheck.normalize_code(path, accepted[path], planned, known)
         errors = _candidate_errors(path, code, known, planned)
         defects = _defects(errors)
         revalidated[path] = {"code": code, "errors": errors}
@@ -2112,8 +2347,9 @@ def _cmd_run_model_files_impl(directory, model="qwen2.5-coder:7b", predict=None,
         file_state[path] = dict(
             old,
             status="accepted" if not errors else "selected_with_defects",
-            errors=errors, defects=defects,
+            errors=_dedupe_errors(errors), defects=defects,
             score=sum(d["weight"] for d in defects),
+            behavior_failure_count=_behavior_failure_count(errors),
             sha256=hashlib.sha256(code.encode()).hexdigest())
         with open(os.path.join(root, path), "w", encoding="utf-8") as f:
             f.write(code)
@@ -2138,14 +2374,17 @@ def _cmd_run_model_files_impl(directory, model="qwen2.5-coder:7b", predict=None,
             rec = file_state.get(path, {})
             candidates.append({"code": revalidated[path]["code"],
                                "errors": revalidated[path]["errors"],
+                               "behavior_failure_count": _behavior_failure_count(
+                                   revalidated[path]["errors"]),
                                "attempt": rec.get("selected_attempt", 0),
                                "model": rec.get("model", model), "source": "existing"})
         elif os.path.exists(existing):
             code = _strip_code_fence(open(existing, encoding="utf-8").read())
-            code = modelcheck.normalize_code(path, code, planned)
+            code = modelcheck.normalize_code(path, code, planned, accepted)
             existing_errors = _candidate_errors(
                 path, code, accepted, sorted(accepted) + [path])
             candidates.append({"code": code, "errors": existing_errors,
+                               "behavior_failure_count": _behavior_failure_count(existing_errors),
                                "attempt": 0, "model": model, "source": "existing"})
             print("Существующий файл после нормализации: штраф %d" %
                   sum(d["weight"] for d in _defects(existing_errors)))
@@ -2157,11 +2396,12 @@ def _cmd_run_model_files_impl(directory, model="qwen2.5-coder:7b", predict=None,
                 if not os.path.exists(candidate_path):
                     continue
                 code = _strip_code_fence(open(candidate_path, encoding="utf-8").read())
-                code = modelcheck.normalize_code(path, code, planned)
+                code = modelcheck.normalize_code(path, code, planned, accepted)
                 salvage_errors = _candidate_errors(
                     path, code, accepted, sorted(accepted) + [path])
                 attempt_no = int(candidate_path.rsplit("attempt", 1)[1])
                 candidates.append({"code": code, "errors": salvage_errors,
+                                   "behavior_failure_count": _behavior_failure_count(salvage_errors),
                                    "attempt": attempt_no, "model": model,
                                    "source": os.path.basename(candidate_path)})
                 print("Ранее отклонённый вариант %s: штраф %d" %
@@ -2182,8 +2422,9 @@ def _cmd_run_model_files_impl(directory, model="qwen2.5-coder:7b", predict=None,
                 "attempts": best["attempt"],
                 "selected_attempt": best["attempt"],
                 "selected_source": best["source"],
-                "errors": best["errors"], "defects": defects,
+                "errors": _dedupe_errors(best["errors"]), "defects": defects,
                 "score": sum(d["weight"] for d in defects),
+                "behavior_failure_count": _behavior_failure_count(best),
                 "sha256": hashlib.sha256(best["code"].encode()).hexdigest(),
                 "model": best["model"]}
             with open(state_path, "w", encoding="utf-8") as f:
@@ -2216,12 +2457,14 @@ def _cmd_run_model_files_impl(directory, model="qwen2.5-coder:7b", predict=None,
                 print("BLOCKED: Ollama недоступна (%s). Принятые файлы сохранены." % exc)
                 return 2
             code = _strip_code_fence(raw)
-            code = modelcheck.normalize_code(path, code, planned)
+            code = modelcheck.normalize_code(path, code, planned, accepted)
             errors = _candidate_errors(
                 path, code, accepted, sorted(accepted) + [path])
             if meta.get("done_reason") == "length":
                 errors.append("[broken] ответ обрезан лимитом токенов")
-            candidates.append({"code": code, "errors": errors, "attempt": attempt,
+            candidates.append({"code": code, "errors": errors,
+                               "behavior_failure_count": _behavior_failure_count(errors),
+                               "attempt": attempt,
                                "model": attempt_model, "source": "attempt%d" % attempt,
                                "done_reason": meta.get("done_reason")})
             if _candidate_good_enough(errors):
@@ -2251,8 +2494,10 @@ def _cmd_run_model_files_impl(directory, model="qwen2.5-coder:7b", predict=None,
         file_state[path] = {
             "status": "accepted" if not errors else "selected_with_defects",
             "attempts": attempts_made, "selected_attempt": best["attempt"],
-            "selected_source": best["source"], "errors": errors,
+            "selected_source": best["source"],
+            "errors": _dedupe_errors(errors),
             "defects": defects, "score": sum(d["weight"] for d in defects),
+            "behavior_failure_count": _behavior_failure_count(best),
             "sha256": hashlib.sha256(code.encode()).hexdigest(),
             "model": best["model"], "done_reason": best.get("done_reason")}
         with open(state_path, "w", encoding="utf-8") as f:
@@ -2284,10 +2529,7 @@ def cmd_validate_model_files(directory, report_only=False):
     text = "\n".join(path + "\n" + code for path, code in files.items())
     errs = modelcheck.semantic_errors(text, files, state)
     errs += modelcheck.compile_errors(files)
-    unique = []
-    for err in errs:
-        if err not in unique:
-            unique.append(err)
+    unique = _dedupe_errors(errs)
     import json
     file_state = {}
     state_file = os.path.join(root, "state.json")
@@ -2303,7 +2545,7 @@ def cmd_validate_model_files(directory, report_only=False):
         patched = _architecture_with_system_decisions(architecture, state)
         plan = model_file_plan(state)
         planned = sorted(system_model_files(state)) + [item["path"] for item in plan]
-        architecture_errors = modelcheck.architecture_errors(patched, state, planned)
+        architecture_errors = _dedupe_errors(modelcheck.architecture_errors(patched, state, planned))
         if patched != architecture:
             with open(architecture_path, "w", encoding="utf-8") as f:
                 f.write(patched)
@@ -2312,8 +2554,9 @@ def cmd_validate_model_files(directory, report_only=False):
         file_state["ARCHITECTURE.md"] = dict(
             old,
             status="accepted" if not architecture_errors else "selected_with_defects",
-            errors=architecture_errors, defects=defects,
+            errors=_dedupe_errors(architecture_errors), defects=defects,
             score=sum(d["weight"] for d in defects),
+            behavior_failure_count=_behavior_failure_count(architecture_errors),
             sha256=hashlib.sha256(patched.encode()).hexdigest())
         with open(state_file, "w", encoding="utf-8") as f:
             json.dump(file_state, f, ensure_ascii=False, indent=2)
