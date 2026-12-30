@@ -685,6 +685,18 @@ digital_input_result_t digital_input_update(bool raw_level, bool valid,
 #endif
 """
     if "state_machine" in bricks:
+        pwm_fields = ""
+        if "pwm_output" in bricks:
+            pwm_fields = """    uint32_t pwm_frequency_hz; /* команда из сохранённых настроек вызывающего, Гц */
+    uint8_t pwm_duty_percent;  /* команда из сохранённых настроек вызывающего, 0..100 */
+"""
+        diagnostic_codes = ""
+        if "diagnostics" in bricks:
+            diagnostic_codes = """
+#define APP_DIAGNOSTIC_STATE_CHANGE (1u)
+#define APP_DIAGNOSTIC_FAULT (2u)
+#define APP_DIAGNOSTIC_RESET (3u)
+"""
         files["App/app.h"] = """/* Назначение: контракт интеграции приложения.
    Входы: достоверность, питание, явные команды, авария и время.
    Выходы: состояние и разрешение выхода; это не доказательство работы платы.
@@ -696,7 +708,7 @@ digital_input_result_t digital_input_update(bool raw_level, bool valid,
 #include <stdbool.h>
 #include <stdint.h>
 #include "state_machine.h"
-
+%s
 typedef struct {
     uint32_t now_ms;
     bool valid;
@@ -707,12 +719,12 @@ typedef struct {
     bool confirm;
     bool reset_request;
     bool fault;
-} app_inputs_t;
+%s} app_inputs_t;
 
 typedef struct {
     state_machine_state_t state;
-    bool output_enabled; /* разрешение логики, true только в STATE_RUN */
-    bool fault;          /* true в STATE_FAULT или при входной аварии */
+    bool output_enabled; /* true только в RUN после успешного применения выхода */
+    bool fault;          /* true в STATE_FAULT, при входной аварии или отказе выхода */
 } app_outputs_t;
 
 /* Назначение: сброс приложения и кирпичей в безопасное состояние. */
@@ -723,7 +735,7 @@ app_outputs_t app_update(app_inputs_t inputs);
 state_machine_state_t app_get_state(void);
 
 #endif
-"""
+""" % (diagnostic_codes, pwm_fields)
     return files
 
 
@@ -744,6 +756,15 @@ def model_file_plan(state):
 
 
 def _strip_code_fence(text):
+    """Код файла: первый fenced block где угодно, проза вокруг отбрасывается."""
+    fenced = modelcheck.extract_first_code_block(text)
+    if fenced is not None:
+        return fenced
+    return text.strip() + "\n"
+
+
+def _strip_outer_fence(text):
+    """Архитектура: снять только внешнюю обёртку, внутренний markdown сохранить."""
     stripped = text.strip()
     if stripped.startswith("```"):
         lines = stripped.splitlines()
@@ -808,11 +829,11 @@ def _syntax_errors(path, code, known_files):
                               text=True, timeout=60)
         if proc.returncode:
             tail = "\n".join(proc.stdout.strip().splitlines()[-10:])
-            return ["синтаксис/типы файла не компилируются:\n" + tail]
+            return ["[compile] синтаксис/типы файла не компилируются:\n" + tail]
     return []
 
 
-def _behavior_test_source(path):
+def _behavior_test_source(path, accepted=None):
     """Системный поведенческий тест одного файла, а не тест модели о себе."""
     common = r'''
 #include <stdio.h>
@@ -854,10 +875,18 @@ int main(void) {
     state_machine_update(in, &out);
     CHECK(out.state == STATE_RUN && out.output_enabled,
           "CONFIRM+confirm: ожидались RUN и разрешённый выход");
+    in.stop_request = true;
+    state_machine_update(in, &out);
+    CHECK(out.state == STATE_IDLE && !out.output_enabled,
+          "RUN+stop: ожидались IDLE и запрещённый выход");
+    in.stop_request = false; in.confirm = false;
+    state_machine_update(in, &out);
+    CHECK(out.state == STATE_CONFIRM && !out.output_enabled,
+          "IDLE+start после stop: ожидался CONFIRM");
     in.fault = true;
     state_machine_update(in, &out);
     CHECK(out.state == STATE_FAULT && !out.output_enabled,
-          "RUN+fault: ожидались FAULT и запрещённый выход");
+          "CONFIRM+fault: ожидались FAULT и запрещённый выход");
     in.fault = false; in.confirm = true; in.start_request = true;
     state_machine_update(in, &out);
     CHECK(out.state == STATE_FAULT && !out.output_enabled,
@@ -866,6 +895,17 @@ int main(void) {
     state_machine_update(in, &out);
     CHECK(out.state == STATE_OFF && !out.output_enabled,
           "FAULT+reset: ожидался OFF, не RUN/IDLE");
+    in = good();
+    state_machine_update(in, &out);
+    in.start_request = true;
+    state_machine_update(in, &out);
+    in.confirm = true;
+    state_machine_update(in, &out);
+    CHECK(out.state == STATE_RUN && out.output_enabled,
+          "повторный запуск: ожидался RUN перед проверкой init");
+    state_machine_init();
+    CHECK(state_machine_get_state() == STATE_OFF,
+          "init после RUN: ожидался сброс в OFF");
     return failures ? 1 : 0;
 }
 '''
@@ -873,8 +913,14 @@ int main(void) {
         return common + r'''
 #include "config.h"
 #include "pwm_output.h"
+extern int board_pwm_calls;
+extern uint32_t board_pwm_last_frequency_hz;
+extern uint8_t board_pwm_last_duty_percent;
+extern bool board_pwm_last_enable;
+extern bool board_pwm_result;
 int main(void) {
     pwm_output_command_t cmd = {PWM_FREQ_MIN_HZ, 50, true, true};
+    board_pwm_result = true;
     pwm_output_init();
     CHECK(!pwm_output_is_enabled(), "init: PWM должен быть запрещён");
     CHECK(pwm_output_clamp_frequency(0) == PWM_FREQ_MIN_HZ,
@@ -895,8 +941,50 @@ int main(void) {
     CHECK(!pwm_output_apply(cmd) && !pwm_output_is_enabled(),
           "скважность вне 0..100: ожидались отказ и запрещённый PWM");
     cmd.duty_percent = 50; cmd.enabled = false;
-    CHECK(pwm_output_apply(cmd) && !pwm_output_is_enabled(),
-          "явное отключение: ожидались успех и запрещённый PWM");
+    CHECK(pwm_output_apply(cmd) && !pwm_output_is_enabled() &&
+          board_pwm_calls > 0 && !board_pwm_last_enable,
+          "явное отключение: ожидались успех, запрещённый PWM и вызов платы disable");
+    cmd.enabled = true;
+    CHECK(pwm_output_apply(cmd) && pwm_output_is_enabled() &&
+          board_pwm_last_enable &&
+          board_pwm_last_frequency_hz == PWM_FREQ_MIN_HZ &&
+          board_pwm_last_duty_percent == 50,
+          "включение: ожидались успех, enabled и параметры на плате");
+    cmd.frequency_hz = PWM_FREQ_MAX_HZ; cmd.duty_percent = 25;
+    CHECK(pwm_output_apply(cmd) && pwm_output_is_enabled() &&
+          board_pwm_last_enable &&
+          board_pwm_last_frequency_hz == PWM_FREQ_MAX_HZ &&
+          board_pwm_last_duty_percent == 25,
+          "изменение при enabled: плата должна получить новые частоту и скважность");
+    cmd.valid = false;
+    CHECK(!pwm_output_apply(cmd) && !pwm_output_is_enabled() &&
+          !board_pwm_last_enable,
+          "invalid после enable: PWM и плата должны отключиться");
+    cmd.valid = true; cmd.enabled = true;
+    cmd.frequency_hz = PWM_FREQ_MIN_HZ; cmd.duty_percent = 50;
+    CHECK(pwm_output_apply(cmd) && pwm_output_is_enabled(),
+          "повторное включение перед out-of-range: ожидался enabled");
+    cmd.frequency_hz = PWM_FREQ_MAX_HZ + 1u;
+    CHECK(!pwm_output_apply(cmd) && !pwm_output_is_enabled() &&
+          !board_pwm_last_enable,
+          "частота вне ТЗ после enable: PWM и плата должны отключиться");
+    cmd.frequency_hz = PWM_FREQ_MIN_HZ;
+    CHECK(pwm_output_apply(cmd) && pwm_output_is_enabled(),
+          "повторное включение перед duty out-of-range: ожидался enabled");
+    cmd.duty_percent = 101;
+    CHECK(!pwm_output_apply(cmd) && !pwm_output_is_enabled() &&
+          !board_pwm_last_enable,
+          "скважность вне 0..100 после enable: PWM и плата должны отключиться");
+    cmd.duty_percent = 50; board_pwm_result = false;
+    CHECK(!pwm_output_apply(cmd) && !pwm_output_is_enabled(),
+          "плата отказала при включении: PWM не должен считаться включённым");
+    board_pwm_result = true;
+    CHECK(pwm_output_apply(cmd) && pwm_output_is_enabled(),
+          "плата снова принимает: ожидался enabled");
+    cmd.enabled = false;
+    CHECK(pwm_output_apply(cmd) && !pwm_output_is_enabled() &&
+          !board_pwm_last_enable,
+          "явное отключение после enable: плата должна получить disable");
     return failures ? 1 : 0;
 }
 '''
@@ -955,7 +1043,11 @@ int main(void) {
     CHECK(r.valid && !r.level && !r.changed,
           "возврат до debounce: уровень должен остаться прежним");
     r = digital_input_update(true, true, 120, 20);
-    r = digital_input_update(true, true, 139, 20);
+    for (uint32_t t = 121; t < 140; t++) {
+        r = digital_input_update(true, true, t, 20);
+        CHECK(r.valid && !r.level && !r.changed,
+              "частые вызовы кандидата: таймер debounce не должен сбрасываться");
+    }
     CHECK(r.valid && !r.level && !r.changed,
           "кандидат короче debounce: уровень должен остаться прежним");
     r = digital_input_update(true, true, 140, 20);
@@ -971,56 +1063,239 @@ int main(void) {
 }
 '''
     if base == "app.c":
-        return common + r'''
-#include "app.h"
+        accepted = accepted or {}
+        has_pwm = "App/pwm_output.h" in accepted
+        has_diagnostics = "App/diagnostics.h" in accepted
+        has_hmi = "board_hmi_show" in accepted.get("Board/board_api.h", "")
+        includes = '#include "app.h"\n'
+        if has_pwm:
+            includes += '#include "config.h"\n#include "pwm_output.h"\n'
+            includes += ("extern int board_pwm_calls;\n"
+                         "extern uint32_t board_pwm_last_frequency_hz;\n"
+                         "extern uint8_t board_pwm_last_duty_percent;\n"
+                         "extern bool board_pwm_last_enable;\n"
+                         "extern bool board_pwm_result;\n"
+                         "extern int board_outputs_safe_calls;\n")
+        if has_diagnostics:
+            includes += '#include "diagnostics.h"\n'
+        if has_hmi:
+            includes += ("extern int board_hmi_calls;\n"
+                         "extern uint8_t board_hmi_last_state_code;\n"
+                         "extern bool board_hmi_last_fault;\n")
+        pwm_setup = ""
+        if has_pwm:
+            pwm_setup = ("    in.pwm_frequency_hz = PWM_FREQ_MIN_HZ;\n"
+                         "    in.pwm_duty_percent = 50;\n")
+        diag_decl = "    uint32_t diag_before = 0;\n" if has_diagnostics else ""
+        diag_init = ""
+        if has_diagnostics:
+            diag_init = ('    CHECK(diagnostics_count() == 0,\n'
+                         '          "app init: diagnostics должен быть очищен");\n')
+        diag_idle = ""
+        if has_diagnostics:
+            diag_idle = ('    diag_before = diagnostics_count();\n'
+                         '    out = app_update(in);\n'
+                         '    CHECK(diagnostics_count() == diag_before,\n'
+                         '          "app IDLE повторно: diagnostics без дубля каждый вызов");\n')
+        pwm_off = ""
+        if has_pwm:
+            pwm_off = ('    CHECK(!board_pwm_last_enable && !pwm_output_is_enabled(),\n'
+                       '          "app вне RUN: PWM должен быть отключён на плате");\n')
+        pwm_run = ""
+        if has_pwm:
+            pwm_run = ('    CHECK(board_pwm_last_enable && pwm_output_is_enabled() &&\n'
+                       '          board_pwm_last_frequency_hz == PWM_FREQ_MIN_HZ &&\n'
+                       '          board_pwm_last_duty_percent == 50,\n'
+                       '          "app RUN: PWM должен примениться с входами частоты и скважности");\n'
+                       '    in.pwm_duty_percent = 25;\n'
+                       '    out = app_update(in);\n'
+                       '    CHECK(out.state == STATE_RUN && out.output_enabled &&\n'
+                       '          board_pwm_last_enable && board_pwm_last_duty_percent == 25,\n'
+                       '          "app RUN изменение скважности: плата должна получить новое значение");\n'
+                       '    in.pwm_duty_percent = 50;\n')
+        diag_run = ""
+        if has_diagnostics:
+            diag_run = ('    diag_before = diagnostics_count();\n'
+                        '    out = app_update(in);\n'
+                        '    CHECK(diagnostics_count() == diag_before,\n'
+                        '          "app RUN повторно: diagnostics без дубля каждый вызов");\n')
+        hmi_run = ""
+        if has_hmi:
+            hmi_run = ('    CHECK(board_hmi_calls > 0 && !board_hmi_last_fault,\n'
+                       '          "app RUN: HMI должна показывать состояние без аварии");\n')
+        board_failure = ""
+        if has_pwm:
+            board_failure = ('    board_pwm_result = false;\n'
+                             '    out = app_update(in);\n'
+                             '    CHECK(out.state == STATE_RUN && !out.output_enabled && out.fault,\n'
+                             '          "app отказ платы PWM: output_enabled=false и fault=true");\n'
+                             '    board_pwm_result = true;\n'
+                             '    out = app_update(in);\n'
+                             '    CHECK(out.state == STATE_RUN && out.output_enabled && !out.fault,\n'
+                             '          "app плата снова принимает PWM: выход снова разрешён");\n')
+        diag_fault = ""
+        if has_diagnostics:
+            diag_fault = ('    diag_before = diagnostics_count();\n')
+        diag_fault_check = ""
+        if has_diagnostics:
+            diag_fault_check = ('    CHECK(diagnostics_count() == diag_before + 1 &&\n'
+                                '          diagnostics_last_code() == APP_DIAGNOSTIC_FAULT,\n'
+                                '          "app fault: diagnostics пишет App ровно одно событие аварии");\n'
+                                '    diag_before = diagnostics_count();\n')
+        diag_fault_repeat = ""
+        if has_diagnostics:
+            diag_fault_repeat = ('    CHECK(diagnostics_count() == diag_before,\n'
+                                 '          "app FAULT повторно: diagnostics без дубля аварии");\n'
+                                 '    diag_before = diagnostics_count();\n')
+        diag_reset_check = ""
+        if has_diagnostics:
+            diag_reset_check = ('    CHECK(diagnostics_count() == diag_before + 1 &&\n'
+                                '          diagnostics_last_code() == APP_DIAGNOSTIC_RESET,\n'
+                                '          "app reset: diagnostics пишет App ровно одно событие reset");\n')
+        hmi_fault = ""
+        if has_hmi:
+            hmi_fault = ('    CHECK(board_hmi_calls > 0 && board_hmi_last_fault,\n'
+                         '          "app fault: HMI должна показывать аварию");\n')
+        body = r'''
 static app_inputs_t good(void) {
     app_inputs_t in = {0};
     in.valid = true; in.power_good = true; in.command_valid = true;
-    return in;
+__PWM_SETUP__    return in;
 }
 int main(void) {
     app_inputs_t in = good();
     app_outputs_t out;
-    app_init();
+__DIAG_DECL____PWM_RESULT__    app_init();
     CHECK(app_get_state() == STATE_OFF, "app init: ожидался OFF");
-    in.valid = false;
+__DIAG_INIT__    in.valid = false;
     out = app_update(in);
     CHECK(out.state == STATE_OFF && !out.output_enabled,
           "app без valid: ожидались OFF и запрещённый выход");
-    in = good();
+__PWM_OFF__    in = good();
     out = app_update(in);
     CHECK(out.state == STATE_IDLE && !out.output_enabled,
           "app с valid/power: ожидался IDLE без выхода");
-    in.start_request = true;
+__PWM_OFF____DIAG_IDLE__    in.start_request = true;
     out = app_update(in);
     CHECK(out.state == STATE_CONFIRM && !out.output_enabled,
           "app start: ожидался CONFIRM, не RUN");
-    in.confirm = true;
+__PWM_OFF__    in.confirm = true;
     out = app_update(in);
     CHECK(out.state == STATE_RUN && out.output_enabled && !out.fault,
           "app confirm: ожидались RUN, разрешённый выход и нет аварии");
-    in.fault = true;
+__PWM_RUN____DIAG_RUN____HMI_RUN____BOARD_FAILURE____DIAG_FAULT__    in.fault = true;
     out = app_update(in);
     CHECK(out.state == STATE_FAULT && !out.output_enabled && out.fault,
           "app fault: ожидались FAULT, запрещённый выход и fault=true");
-    in.fault = false;
+__PWM_OFF____DIAG_FAULT_CHECK____HMI_FAULT__    in.fault = false;
     out = app_update(in);
     CHECK(out.state == STATE_FAULT && !out.output_enabled,
           "app FAULT без reset: ожидалось удержание FAULT");
-    in.reset_request = true;
+__PWM_OFF____DIAG_FAULT_REPEAT__    in.reset_request = true;
     out = app_update(in);
     CHECK(out.state == STATE_OFF && !out.output_enabled,
           "app reset: ожидался OFF, не RUN/IDLE");
-    return failures ? 1 : 0;
+__PWM_OFF____DIAG_RESET_CHECK__    return failures ? 1 : 0;
 }
 '''
+        body = (body.replace("__PWM_SETUP__", pwm_setup)
+                    .replace("__DIAG_DECL__", diag_decl)
+                    .replace("__PWM_RESULT__",
+                             "    board_pwm_result = true;\n" if has_pwm else "")
+                    .replace("__DIAG_INIT__", diag_init)
+                    .replace("__PWM_OFF__", pwm_off)
+                    .replace("__DIAG_IDLE__", diag_idle)
+                    .replace("__PWM_RUN__", pwm_run)
+                    .replace("__DIAG_RUN__", diag_run)
+                    .replace("__HMI_RUN__", hmi_run)
+                    .replace("__BOARD_FAILURE__", board_failure)
+                    .replace("__DIAG_FAULT__", diag_fault)
+                    .replace("__DIAG_FAULT_CHECK__", diag_fault_check)
+                    .replace("__HMI_FAULT__", hmi_fault)
+                    .replace("__DIAG_FAULT_REPEAT__", diag_fault_repeat)
+                    .replace("__DIAG_RESET_CHECK__", diag_reset_check))
+        return common + includes + body
     return None
+
+
+def _recording_board_stub():
+    """Записывающая плата для behavior-тестов PWM/App вместо host-заглушки."""
+    return r'''
+#include "board_api.h"
+int board_init_safe_calls;
+int board_outputs_safe_calls;
+int board_pwm_calls;
+uint32_t board_pwm_last_frequency_hz;
+uint8_t board_pwm_last_duty_percent;
+bool board_pwm_last_enable;
+bool board_pwm_result = true;
+int board_hmi_calls;
+uint8_t board_hmi_last_state_code;
+bool board_hmi_last_fault;
+void board_init_safe(void) { board_init_safe_calls++; board_outputs_safe(); }
+void board_outputs_safe(void) {
+    board_outputs_safe_calls++;
+    board_pwm_last_enable = false;
+}
+bool board_power_good(void) { return true; }
+bool board_pwm_apply(uint32_t frequency_hz, uint8_t duty_percent, bool enable) {
+    board_pwm_calls++;
+    board_pwm_last_frequency_hz = frequency_hz;
+    board_pwm_last_duty_percent = duty_percent;
+    board_pwm_last_enable = enable;
+    return board_pwm_result;
+}
+bool board_digital_input_read(bool *level) {
+    if (level) *level = false;
+    return true;
+}
+void board_watchdog_kick(void) {}
+void board_hmi_show(uint8_t state_code, bool fault) {
+    board_hmi_calls++;
+    board_hmi_last_state_code = state_code;
+    board_hmi_last_fault = fault;
+}
+bool board_storage_read(uint8_t *data, size_t length) {
+    (void)data; (void)length; return false;
+}
+bool board_storage_write(const uint8_t *data, size_t length) {
+    (void)data; (void)length; return false;
+}
+bool board_adc_read(uint8_t channel, int32_t *value) {
+    (void)channel; if (value) *value = 0; return true;
+}
+bool board_encoder_read(int32_t *count) {
+    if (count) *count = 0;
+    return true;
+}
+bool board_relay_output_apply(bool enable, int32_t value) {
+    (void)enable; (void)value; return true;
+}
+bool board_motor_output_apply(bool enable, int32_t value) {
+    (void)enable; (void)value; return true;
+}
+bool board_heater_output_apply(bool enable, int32_t value) {
+    (void)enable; (void)value; return true;
+}
+bool board_uart_transfer(const uint8_t *data, size_t length) {
+    (void)data; (void)length; return true;
+}
+bool board_can_transfer(const uint8_t *data, size_t length) {
+    (void)data; (void)length; return true;
+}
+bool board_i2c_spi_transfer(const uint8_t *data, size_t length) {
+    (void)data; (void)length; return true;
+}
+bool board_radio_link_transfer(const uint8_t *data, size_t length) {
+    (void)data; (void)length; return true;
+}
+'''
 
 
 def _behavior_errors(path, code, accepted):
     """Скомпилировать файл с системным тестом поведения и запустить его."""
     import shutil, subprocess, tempfile
-    source = _behavior_test_source(path)
+    source = _behavior_test_source(path, accepted)
     if source is None:
         return []
     if os.path.basename(path) == "pwm_output.c":
@@ -1033,7 +1308,11 @@ def _behavior_errors(path, code, accepted):
     files = dict(accepted)
     files[path] = code
     sources = [path]
-    if "Board/board_stub.c" in files:
+    if os.path.basename(path) in ("pwm_output.c", "app.c") and \
+            "Board/board_api.h" in files:
+        files["Board/recording_stub.c"] = _recording_board_stub()
+        sources.append("Board/recording_stub.c")
+    elif "Board/board_stub.c" in files:
         sources.append("Board/board_stub.c")
     if os.path.basename(path) == "app.c":
         for rel in sorted(files):
@@ -1061,12 +1340,12 @@ def _behavior_errors(path, code, accepted):
                               text=True, timeout=60)
         if proc.returncode:
             tail = "\n".join(proc.stdout.strip().splitlines()[-12:])
-            return ["поведенческий тест файла не компилируется:\n" + tail]
+            return ["[behavior-compile] поведенческий тест файла не компилируется:\n" + tail]
         proc = subprocess.run([binary], stdout=subprocess.PIPE,
                               stderr=subprocess.STDOUT, text=True, timeout=10)
         if proc.returncode:
             lines = [line for line in proc.stdout.strip().splitlines() if line.strip()]
-            return ["поведенческий тест файла упал: " + "; ".join(lines[-8:])]
+            return ["[behavior] поведенческий тест файла упал: " + "; ".join(lines[-16:])]
     return []
 
 
@@ -1083,9 +1362,32 @@ def _candidate_errors(path, code, accepted, planned):
     return errors
 
 
+def _error_category(error):
+    """Явный код ошибки важнее хвоста компилятора и случайных слов в нём."""
+    text = str(error)
+    first = text.splitlines()[0].lower() if text.splitlines() else ""
+    if first.startswith(("[compile]", "[behavior-compile]", "[host-compile]")):
+        return "compile"
+    if first.startswith(("[behavior]", "[host-test]")):
+        return "behavior"
+    if first.startswith("[broken]"):
+        return "broken"
+    if any(mark in first for mark in (
+            "не компилируются", "не компилируется", "компиляция",
+            "синтаксис/типы", "нет gcc/clang/cc")):
+        return "compile"
+    if any(mark in first for mark in (
+            "поведенческий тест файла упал", "host-тесты упали")):
+        return "behavior"
+    return None
+
+
 def _defect_weight(error):
     """Цена недостатка: опасное дороже неработающего, мелочь почти ничего."""
-    text = error.lower()
+    category = _error_category(error)
+    if category in ("compile", "behavior", "broken"):
+        return 50
+    text = str(error).splitlines()[0].lower() if str(error).splitlines() else ""
     if "не использует обязательный контракт" in text:
         return 50
     dangerous = (
@@ -1100,8 +1402,7 @@ def _defect_weight(error):
     if any(mark in text for mark in dangerous):
         return 100
     if any(mark in text for mark in (
-            "не компилируется", "компиляция", "поведенческий тест файла упал",
-            "host-тесты упали", "нет ветки", "не переходит", "не возвращается",
+            "нет ветки", "не переходит", "не возвращается",
             "не уходит в idle", "не использует обязательный", "api",
             "ответ обрезан", "архитектура обрезана")):
         return 50
@@ -1125,18 +1426,28 @@ def _defects(errors):
     return [{"weight": _defect_weight(err), "text": err} for err in errors]
 
 
+def _candidate_good_enough(errors):
+    """Компилируется, поведение проходит, остались только неполнота/мелочи."""
+    return all(_error_category(err) is None and _defect_weight(err) <= 5
+               for err in errors)
+
+
 def _candidate_key(candidate):
     defects = _defects(candidate["errors"])
     dangerous = sum(1 for d in defects if d["weight"] == 100)
+    compile_broken = sum(1 for err in candidate["errors"]
+                         if _error_category(err) == "compile")
+    behavior_broken = sum(1 for err in candidate["errors"]
+                          if _error_category(err) == "behavior")
     broken = sum(1 for d in defects if d["weight"] == 50)
     score = sum(d["weight"] for d in defects)
-    return (dangerous, broken, score, -candidate.get("attempt", 0))
+    return (dangerous, compile_broken, behavior_broken, broken, score,
+            -candidate.get("attempt", 0))
 
 
 def _select_candidate(candidates):
-    """Лучший вариант: сначала меньше опасного, потом меньше поломок и штраф."""
+    """Лучший вариант: опасное, компиляция, поведение, поломки, штраф."""
     return min(candidates, key=_candidate_key) if candidates else None
-
 
 def _write_defects(root, file_state, final_errors=None):
     """Подписать недостатки выбранных вариантов и общий вердикт проекта."""
@@ -1146,7 +1457,12 @@ def _write_defects(root, file_state, final_errors=None):
     total = dangerous = broken = 0
     for path in sorted(file_state):
         rec = file_state[path]
-        defects = rec.get("defects") or _defects(rec.get("errors", []))
+        if rec.get("status") == "accepted":
+            continue
+        # Веса пересчитываем текущим классификатором: старый state.json
+        # не должен тащить штраф 1 за компиляцию или stale architecture.
+        defects = _defects(rec.get("errors", [])) if rec.get("errors") \
+            else rec.get("defects", [])
         if not defects:
             continue
         score = sum(d["weight"] for d in defects)
@@ -1242,8 +1558,11 @@ def _repair_contract_lines(item):
         ],
         "pwm_output": [
             "Реализуй ровно init/clamp_frequency/clamp_duty/apply/is_enabled из заголовка.",
-            "Недостоверная или вне пределов команда apply: выход запретить, вернуть false; "
-            "enabled=false при valid=true: выход запретить, вернуть true.",
+            "Недостоверная или вне пределов команда apply: enabled=false, вызвать "
+            "board_pwm_apply(..., false), вернуть false; enabled=false при valid=true: "
+            "вызвать board_pwm_apply(..., false), вернуть true.",
+            "Изменение частоты/скважности при enabled каждый раз применяй через "
+            "board_pwm_apply с новыми значениями, не только по фронту enable.",
         ],
         "diagnostics": [
             "Реализуй ровно init/record/count/last_code/last_time_ms/has_fault/clear; "
@@ -1255,14 +1574,106 @@ def _repair_contract_lines(item):
         ],
         "digital_input": [
             "Реализуй ровно init/update; кандидат держится debounce_ms по now_ms, "
+            "частые повторные вызовы того же кандидата таймер не сбрасывают; "
             "недостоверный вход не меняет стабильный уровень и сбрасывает кандидата.",
         ],
     }.get(item.get("brick"), [])
 
 
+def _app_file_prompt(state, accepted, errors=None):
+    """Малый точный контракт интеграции App без всей архитектуры проекта."""
+    bricks = [bid for bid, rec in state.get("bricks", {}).items()
+              if rec.get("approved") is not None]
+    has_pwm = "pwm_output" in bricks
+    has_diagnostics = "diagnostics" in bricks
+    has_hmi = "hmi" in bricks
+    includes = ['#include "app.h"', '#include "state_machine.h"',
+                '#include "board_api.h"']
+    if has_pwm:
+        includes.append('#include "pwm_output.h"')
+    if has_diagnostics:
+        includes.append('#include "diagnostics.h"')
+    lines = [
+        "КРИТИЧНО: напиши только один файл App/app.c на C. Без markdown и пояснений после кода.",
+        "Комментируй по-русски как получится; сначала компилируемая логика, потом комментарии.",
+        "Include ровно эти, другими модулями не пользоваться: " + " ".join(includes),
+        "Второй автомат не пиши. API и частоту не выдумывай.",
+    ]
+    if errors:
+        lines.append("ПРЕДЫДУЩИЙ ВАРИАНТ ОТКЛОНЁН. Напиши заново, закрыв ошибки:")
+        lines += ["- " + str(err).splitlines()[0] for err in errors]
+    lines += [
+        "app_init ровно по шагам: board_init_safe(); state_machine_init();",
+    ]
+    if has_pwm:
+        lines.append("затем pwm_output_init();")
+    if has_diagnostics:
+        lines.append("затем diagnostics_init(); previous_fault=false. "
+                     "previous_fault объяви static bool на уровне файла.")
+    lines += [
+        "app_update ровно по шагам:",
+        "1) previous_state=state_machine_get_state() до update.",
+        "2) state_machine_inputs_t sm заполни полями now_ms, valid, power_good, "
+        "command_valid, start_request, stop_request, confirm, reset_request, fault из inputs.",
+        "3) state_machine_outputs_t sm_out; state_machine_update(sm, &sm_out);",
+        "4) fault = (sm_out.state == STATE_FAULT) || inputs.fault;",
+    ]
+    if has_pwm:
+        lines += [
+            "5) pwm_output_command_t command = {inputs.pwm_frequency_hz, "
+            "inputs.pwm_duty_percent, sm_out.state == STATE_RUN && !fault, true};",
+            "Частота и скважность уже пришли из сохранённых настроек вызывающего; "
+            "константы частоты не подставляй.",
+            "6) bool applied = pwm_output_apply(command); вне RUN enabled=false, "
+            "то есть явное отключение каждый update.",
+            "7) output_enabled = applied && sm_out.state == STATE_RUN && !fault && "
+            "pwm_output_is_enabled(); если !applied, то output_enabled=false и fault=true.",
+        ]
+    else:
+        lines.append("5) output_enabled = sm_out.state == STATE_RUN && !fault;")
+    lines.append("8) если fault, вызови board_outputs_safe() после отключения выхода.")
+    if has_hmi:
+        lines.append("9) board_hmi_show((uint8_t)sm_out.state, fault);")
+    if has_diagnostics:
+        lines += [
+            "10) diagnostics пишет только App и ровно одно событие за update: "
+            "если previous_state == STATE_FAULT && sm_out.state == STATE_OFF, "
+            "diagnostics_record(APP_DIAGNOSTIC_RESET, inputs.now_ms); "
+            "иначе если fault && !previous_fault, "
+            "diagnostics_record(APP_DIAGNOSTIC_FAULT, inputs.now_ms); "
+            "иначе если sm_out.state != previous_state, "
+            "diagnostics_record(APP_DIAGNOSTIC_STATE_CHANGE, inputs.now_ms).",
+            "Затем previous_fault=fault. Повторный update без смены состояния и "
+            "без новой аварии diagnostics не пишет.",
+        ]
+    lines += [
+        "11) верни app_outputs_t {sm_out.state, output_enabled, fault}.",
+        "app_get_state ровно: return state_machine_get_state();",
+        "Прямой board_pwm_apply не вызывай: выход применяет только pwm_output_apply.",
+    ]
+    header_rels = ["App/app.h", "App/state_machine.h"]
+    if has_pwm:
+        header_rels.append("App/pwm_output.h")
+    if has_diagnostics:
+        header_rels.append("App/diagnostics.h")
+    for rel in header_rels:
+        if rel in accepted:
+            lines += ["", "--- Заголовок %s ---" % rel,
+                      _header_signatures(accepted[rel]).strip()]
+    board = accepted.get("Board/board_api.h", "")
+    board_lines = [line.strip() for line in board.splitlines()
+                   if any(name in line for name in (
+                       "board_init_safe", "board_outputs_safe", "board_hmi_show"))]
+    if board_lines:
+        lines += ["", "--- Board API, только нужные объявления ---"] + board_lines
+    return "\n".join(lines)
+
+
 def _file_prompt(state, item, accepted, planned, errors=None, previous=None,
                  architecture=None):
     path = item["path"]
+    if item["kind"] == "app_source" and "App/app.h" in accepted:
+        return _app_file_prompt(state, accepted, errors)
     lines = ["КРИТИЧНО: напиши только один файл %s на C. Без markdown, без дерева файлов, без пересказа ТЗ." % path,
              "Комментируй по-русски как получится: назначение файла/функции и опасные места важнее количества.",
              "Не жертвуй рабочей логикой ради комментариев: сначала компилируемый код и поведение, потом пояснения.",
@@ -1480,6 +1891,17 @@ def _ensure_architecture(state, directory, root, planned, model, ctx, predict,
         if not errors:
             with open(full, "w", encoding="utf-8") as f:
                 f.write(patched)
+            old = file_state.get(path, {})
+            file_state[path] = {
+                "status": "accepted",
+                "attempts": old.get("attempts", 0),
+                "selected_attempt": old.get("selected_attempt", 0),
+                "selected_source": os.path.basename(candidate_path),
+                "errors": [], "defects": [], "score": 0,
+                "sha256": hashlib.sha256(patched.encode()).hexdigest(),
+                "model": old.get("model", model)}
+            with open(state_path, "w", encoding="utf-8") as f:
+                json.dump(file_state, f, ensure_ascii=False, indent=2)
             print("Архитектура уже принята: MODEL-FILES/ARCHITECTURE.md")
             return patched, 0
     if candidates:
@@ -1502,7 +1924,7 @@ def _ensure_architecture(state, directory, root, planned, model, ctx, predict,
         except OSError as exc:
             print("BLOCKED: Ollama недоступна на архитектуре (%s)" % exc)
             return None, 2
-        text = _strip_code_fence(raw).strip() + "\n"
+        text = _strip_outer_fence(raw).strip() + "\n"
         patched = _architecture_with_system_decisions(text, state)
         errors = modelcheck.architecture_errors(patched, state, planned)
         if meta.get("done_reason") == "length":
@@ -1515,7 +1937,7 @@ def _ensure_architecture(state, directory, root, planned, model, ctx, predict,
                 f.write(text)
             file_state[path] = {"status": "accepted", "attempts": attempt,
                                 "selected_attempt": attempt, "selected_source": "attempt%d" % attempt,
-                                "defects": [], "score": 0,
+                                "errors": [], "defects": [], "score": 0,
                                 "sha256": hashlib.sha256(text.encode()).hexdigest(),
                                 "model": attempt_model}
             with open(state_path, "w", encoding="utf-8") as f:
@@ -1537,7 +1959,7 @@ def _ensure_architecture(state, directory, root, planned, model, ctx, predict,
     defects = _defects(best["errors"])
     with open(full, "w", encoding="utf-8") as f:
         f.write(text)
-    file_state[path] = {"status": "selected_with_defects",
+    file_state[path] = {"status": "accepted" if not best["errors"] else "selected_with_defects",
                         "attempts": attempts[-1],
                         "selected_attempt": best["attempt"],
                         "selected_source": best["source"],
@@ -1664,7 +2086,10 @@ def _cmd_run_model_files_impl(directory, model="qwen2.5-coder:7b", predict=None,
             if hashlib.sha256(text.encode()).hexdigest() == rec.get("sha256"):
                 accepted[item["path"]] = text
     # Ранее принятое перепроверяем текущими правилами: принятый по слабой
-    # проверке файл не становится фактом навсегда.
+    # проверке файл не становится фактом навсегда. Ошибки существующего
+    # варианта пересчитываются после новой нормализации, а не берутся из
+    # старого state.json.
+    revalidated = {}
     for item in plan:
         path = item["path"]
         if path not in accepted:
@@ -1673,34 +2098,27 @@ def _cmd_run_model_files_impl(directory, model="qwen2.5-coder:7b", predict=None,
         known = dict(system_files)
         known.update({p: accepted[p] for p in accepted if p != path})
         errors = _candidate_errors(path, code, known, planned)
+        defects = _defects(errors)
+        revalidated[path] = {"code": code, "errors": errors}
         if errors:
-            defects = _defects(errors)
             print("Ранее выбранный файл имеет недостатки, штраф %d: %s" %
                   (sum(d["weight"] for d in defects), path))
             for err in errors:
                 print("-", err)
-            accepted[path] = code
-            old = file_state.get(path, {})
-            file_state[path] = dict(old, status="selected_with_defects",
-                                    errors=errors, defects=defects,
-                                    score=sum(d["weight"] for d in defects),
-                                    sha256=hashlib.sha256(code.encode()).hexdigest())
-            with open(os.path.join(root, path), "w", encoding="utf-8") as f:
-                f.write(code)
-            with open(state_path, "w", encoding="utf-8") as f:
-                json.dump(file_state, f, ensure_ascii=False, indent=2)
-        elif code != accepted[path]:
-            full = os.path.join(root, path)
-            with open(full, "w", encoding="utf-8") as f:
-                f.write(code)
-            accepted[path] = code
-            file_state[path]["sha256"] = hashlib.sha256(code.encode()).hexdigest()
-            with open(state_path, "w", encoding="utf-8") as f:
-                json.dump(file_state, f, ensure_ascii=False, indent=2)
-            file_state[path].update(status="accepted", errors=[], defects=[], score=0)
-            with open(state_path, "w", encoding="utf-8") as f:
-                json.dump(file_state, f, ensure_ascii=False, indent=2)
-            print("Механически нормализован принятый файл: %s" % path)
+        if code != accepted[path]:
+            print("Механически нормализован существующий файл: %s" % path)
+        accepted[path] = code
+        old = file_state.get(path, {})
+        file_state[path] = dict(
+            old,
+            status="accepted" if not errors else "selected_with_defects",
+            errors=errors, defects=defects,
+            score=sum(d["weight"] for d in defects),
+            sha256=hashlib.sha256(code.encode()).hexdigest())
+        with open(os.path.join(root, path), "w", encoding="utf-8") as f:
+            f.write(code)
+        with open(state_path, "w", encoding="utf-8") as f:
+            json.dump(file_state, f, ensure_ascii=False, indent=2)
     for item in plan:
         path = item["path"]
         if only and path != only:
@@ -1716,11 +2134,21 @@ def _cmd_run_model_files_impl(directory, model="qwen2.5-coder:7b", predict=None,
                 dst.write(src.read())
             print("Существующий непринятый файл сохранён: MODEL-FILES/rejected/%s.manual.bak" % path)
         candidates = []
-        if path in accepted:
+        if path in revalidated:
             rec = file_state.get(path, {})
-            candidates.append({"code": accepted[path], "errors": rec.get("errors", []),
+            candidates.append({"code": revalidated[path]["code"],
+                               "errors": revalidated[path]["errors"],
                                "attempt": rec.get("selected_attempt", 0),
                                "model": rec.get("model", model), "source": "existing"})
+        elif os.path.exists(existing):
+            code = _strip_code_fence(open(existing, encoding="utf-8").read())
+            code = modelcheck.normalize_code(path, code, planned)
+            existing_errors = _candidate_errors(
+                path, code, accepted, sorted(accepted) + [path])
+            candidates.append({"code": code, "errors": existing_errors,
+                               "attempt": 0, "model": model, "source": "existing"})
+            print("Существующий файл после нормализации: штраф %d" %
+                  sum(d["weight"] for d in _defects(existing_errors)))
         if not force:
             salvage_paths = [os.path.join(root, "rejected", path + ".attempt3"),
                              os.path.join(root, "rejected", path + ".attempt2"),
@@ -1739,28 +2167,40 @@ def _cmd_run_model_files_impl(directory, model="qwen2.5-coder:7b", predict=None,
                 print("Ранее отклонённый вариант %s: штраф %d" %
                       (os.path.basename(candidate_path),
                        sum(d["weight"] for d in _defects(salvage_errors))))
-        clean = [c for c in candidates if not c["errors"]]
-        if clean and not force:
-            best = _select_candidate(clean)
+        good_enough = [c for c in candidates
+                       if _candidate_good_enough(c["errors"])]
+        if good_enough and not force:
+            best = _select_candidate(good_enough)
+            defects = _defects(best["errors"])
             full = os.path.join(root, path)
             os.makedirs(os.path.dirname(full), exist_ok=True)
             with open(full, "w", encoding="utf-8") as f:
                 f.write(best["code"])
             accepted[path] = best["code"]
-            file_state[path] = {"status": "accepted", "attempts": best["attempt"],
-                                "selected_attempt": best["attempt"],
-                                "selected_source": best["source"],
-                                "errors": [], "defects": [], "score": 0,
-                                "sha256": hashlib.sha256(best["code"].encode()).hexdigest(),
-                                "model": best["model"]}
+            file_state[path] = {
+                "status": "accepted" if not best["errors"] else "selected_with_defects",
+                "attempts": best["attempt"],
+                "selected_attempt": best["attempt"],
+                "selected_source": best["source"],
+                "errors": best["errors"], "defects": defects,
+                "score": sum(d["weight"] for d in defects),
+                "sha256": hashlib.sha256(best["code"].encode()).hexdigest(),
+                "model": best["model"]}
             with open(state_path, "w", encoding="utf-8") as f:
                 json.dump(file_state, f, ensure_ascii=False, indent=2)
-            print("ПРИНЯТ ранее отклонённый файл после перепроверки: %s" % path)
+            if best["errors"]:
+                print("ВЫБРАН существующий вариант %s со штрафом %d; "
+                      "компиляция и поведение проходят, модель не зовётся" %
+                      (path, file_state[path]["score"]))
+            else:
+                print("ПРИНЯТ ранее отклонённый файл после перепроверки: %s" % path)
             continue
         errors = None
         previous = None
         attempts = (1, 2, 3)
+        attempts_made = 0
         for attempt in attempts:
+            attempts_made = attempt
             attempt_model = strong_model if attempt == 3 and strong_model else model
             print("\n=== Файл %s, попытка %d, модель %s, ctx=%d, predict=%d ==="
                   % (path, attempt, attempt_model, ctx, predict))
@@ -1780,11 +2220,15 @@ def _cmd_run_model_files_impl(directory, model="qwen2.5-coder:7b", predict=None,
             errors = _candidate_errors(
                 path, code, accepted, sorted(accepted) + [path])
             if meta.get("done_reason") == "length":
-                errors.append("ответ обрезан лимитом токенов")
+                errors.append("[broken] ответ обрезан лимитом токенов")
             candidates.append({"code": code, "errors": errors, "attempt": attempt,
                                "model": attempt_model, "source": "attempt%d" % attempt,
                                "done_reason": meta.get("done_reason")})
-            if not errors:
+            if _candidate_good_enough(errors):
+                if errors:
+                    print("Файл %s: компиляция и поведение проходят, остались "
+                          "только мелочи/неполнота штрафом %d; попытки останавливаю" %
+                          (path, sum(d["weight"] for d in _defects(errors))))
                 break
             rejected = os.path.join(root, "rejected", path + ".attempt%d" % attempt)
             os.makedirs(os.path.dirname(rejected), exist_ok=True)
@@ -1806,7 +2250,7 @@ def _cmd_run_model_files_impl(directory, model="qwen2.5-coder:7b", predict=None,
         accepted[path] = code
         file_state[path] = {
             "status": "accepted" if not errors else "selected_with_defects",
-            "attempts": attempts[-1], "selected_attempt": best["attempt"],
+            "attempts": attempts_made, "selected_attempt": best["attempt"],
             "selected_source": best["source"], "errors": errors,
             "defects": defects, "score": sum(d["weight"] for d in defects),
             "sha256": hashlib.sha256(code.encode()).hexdigest(),
@@ -1852,6 +2296,27 @@ def cmd_validate_model_files(directory, report_only=False):
             file_state = json.load(open(state_file, encoding="utf-8"))
         except (OSError, ValueError):
             file_state = {}
+    architecture_path = os.path.join(root, "ARCHITECTURE.md")
+    if os.path.exists(architecture_path):
+        import hashlib
+        architecture = open(architecture_path, encoding="utf-8").read()
+        patched = _architecture_with_system_decisions(architecture, state)
+        plan = model_file_plan(state)
+        planned = sorted(system_model_files(state)) + [item["path"] for item in plan]
+        architecture_errors = modelcheck.architecture_errors(patched, state, planned)
+        if patched != architecture:
+            with open(architecture_path, "w", encoding="utf-8") as f:
+                f.write(patched)
+        old = file_state.get("ARCHITECTURE.md", {})
+        defects = _defects(architecture_errors)
+        file_state["ARCHITECTURE.md"] = dict(
+            old,
+            status="accepted" if not architecture_errors else "selected_with_defects",
+            errors=architecture_errors, defects=defects,
+            score=sum(d["weight"] for d in defects),
+            sha256=hashlib.sha256(patched.encode()).hexdigest())
+        with open(state_file, "w", encoding="utf-8") as f:
+            json.dump(file_state, f, ensure_ascii=False, indent=2)
     verdict, total, dangerous, broken = _write_defects(root, file_state, unique)
     print("ВАЛИДАТОР ФАЙЛОВ: проект доведён до конца, недостатки подписаны в MODEL-FILES/DEFECTS.md")
     for err in unique:

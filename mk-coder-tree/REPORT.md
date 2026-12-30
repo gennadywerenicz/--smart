@@ -1,4 +1,4 @@
-# Отчёт проверки mk-coder-tree 2.10 v44-run-log (2026-12-29)
+# Отчёт проверки mk-coder-tree 2.11 v45-defect-selection (2026-12-30)
 
 Что проверялось до отправки владельцу, а не после его тыканья носом.
 
@@ -244,3 +244,26 @@ CONFIRM->RUN, потерянный возврат CONFIRM->IDLE, IDLE->CONFIRM �
 - Полный вывод `run-model-files` дописывается в `MODEL-FILES/RUN-LOG.txt`.
 - В журнал попадают поток модели, попытки, недостатки и итог; запись
   сбрасывается сразу, чтобы обрыв терминала не терял начало.
+
+## v45: исправление выбора по живому v44
+
+- Первый fenced block извлекается где угодно; проза до/после отбрасывается.
+  Существующие `.c/.h` с markdown/русской прозой после завершённого кода
+  обрезаются нормализацией, легитимные комментарии и строки сохраняются.
+- Compile/syntax/behavior-compile/behavior/host-compile/host-test ошибки
+  помечены явными кодами и всегда имеют штраф 50, включая
+  «не компилируются»; хвост компилятора не меняет категорию.
+- Выбор кандидата: dangerous, compile-broken, behavior-broken, broken,
+  score, поздняя попытка.
+- Принятая архитектура после системных решений очищает stale
+  `blocked`/120 в `MODEL-FILES/state.json` и `DEFECTS.md`.
+- Behavior: state init после RUN, RUN stop, CONFIRM fault; PWM recording
+  board stub, enable/change/invalid/out-of-range/disable; digital frequent
+  candidate calls; App integration PWM/diagnostics/HMI.
+- `app.h` при PWM содержит `pwm_frequency_hz`/`pwm_duty_percent`; пакет
+  `app.c` ужат до точного контракта интеграции, diagnostics только App без
+  дублей, отказ платы даёт `output_enabled=false`, `fault=true`.
+- Ранняя остановка при compile+behavior OK и штрафах не выше 5;
+  existing/rejected перепроверяются после нормализации до модели.
+- Регрессионные тесты добавлены именно на живой v44. Живой Qwen и железо
+  v45 ещё не проверялись.

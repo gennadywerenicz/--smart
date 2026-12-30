@@ -416,13 +416,13 @@ def compile_errors(files):
                               text=True, timeout=60)
         if proc.returncode != 0:
             tail = "\n".join(proc.stdout.strip().splitlines()[-12:])
-            errs.append("компиляция host-тестов упала:\n" + tail)
+            errs.append("[host-compile] компиляция host-тестов упала:\n" + tail)
             return errs
         proc = subprocess.run([test_bin], stdout=subprocess.PIPE,
                               stderr=subprocess.STDOUT, text=True, timeout=10)
         if proc.returncode != 0:
             tail = "\n".join(proc.stdout.strip().splitlines()[-12:])
-            errs.append("host-тесты упали:\n" + tail)
+            errs.append("[host-test] host-тесты упали:\n" + tail)
         if main_sources:
             main_bin = os.path.join(tmp, "app_main")
             proc = subprocess.run(flags + app_sources + main_sources + ["-o", main_bin],
@@ -430,9 +430,97 @@ def compile_errors(files):
                                   text=True, timeout=60)
             if proc.returncode != 0:
                 tail = "\n".join(proc.stdout.strip().splitlines()[-12:])
-                errs.append("компиляция main упала:\n" + tail)
+                errs.append("[host-compile] компиляция main упала:\n" + tail)
     return errs
 
+
+
+def extract_first_code_block(text):
+    """Первый fenced block где угодно; проза до и после него не код."""
+    match = re.search(r"```[^\n`]*\n(.*?)```", text or "", re.S)
+    if match:
+        return match.group(1).strip() + "\n"
+    return None
+
+
+def _brace_delta(line, in_block_comment):
+    """Изменение глубины {} вне комментариев, строк и символьных литералов."""
+    delta = 0
+    i = 0
+    quote = None
+    while i < len(line):
+        if in_block_comment:
+            end = line.find("*/", i)
+            if end < 0:
+                return delta, True
+            in_block_comment = False
+            i = end + 2
+            continue
+        if quote:
+            if line[i] == "\\":
+                i += 2
+                continue
+            if line[i] == quote:
+                quote = None
+            i += 1
+            continue
+        if line.startswith("//", i):
+            break
+        if line.startswith("/*", i):
+            in_block_comment = True
+            i += 2
+            continue
+        if line[i] in ("'", '"'):
+            quote = line[i]
+        elif line[i] == "{":
+            delta += 1
+        elif line[i] == "}":
+            delta -= 1
+        i += 1
+    return delta, in_block_comment
+
+
+def _looks_like_trailing_prose(line):
+    stripped = line.strip()
+    if not stripped:
+        return False
+    if stripped.startswith("```"):
+        return True
+    if re.match(r"#{1,6}\s+\S", stripped):
+        return True
+    if re.match(r"(?:[-*+]|\d+[.)])\s+\S", stripped):
+        return True
+    # Русская пояснительная проза модели после завершённого кода. Легитимная
+    # строка C с русским текстом начинается кодом/кавычкой/комментарием,
+    # а не русским словом в начале строки.
+    if re.match(r"[А-Яа-яЁё]", stripped):
+        return True
+    if re.match(r"(?:Explanation|Notes?|Пояснения|Комментарии)\s*:", stripped, re.I):
+        return True
+    return False
+
+
+def _truncate_trailing_prose(code):
+    """Обрезать markdown/русскую прозу после завершённого верхнего уровня C."""
+    lines = (code or "").splitlines()
+    depth = 0
+    in_block_comment = False
+    completed = False
+    for idx, line in enumerate(lines):
+        stripped = line.strip()
+        if depth == 0 and completed and not in_block_comment and \
+                _looks_like_trailing_prose(line):
+            return "\n".join(lines[:idx]).rstrip() + "\n"
+        delta, in_block_comment = _brace_delta(line, in_block_comment)
+        depth = max(0, depth + delta)
+        if depth == 0 and stripped and not in_block_comment and \
+                (stripped.endswith((";", "}")) or stripped == "#endif"):
+            # Объявление/определение верхнего уровня завершено. Следующая
+            # проза не может быть продолжением этого объявления.
+            if not stripped.startswith(("typedef", "struct", "enum")) or \
+                    stripped.endswith(";"):
+                completed = True
+    return code
 
 
 def normalize_code(path, code, planned_paths=()):
@@ -441,6 +529,11 @@ def normalize_code(path, code, planned_paths=()):
     Include с папкой, отсутствующий свой заголовок и прямые stdint/stdbool
     чинит система. Логику модель всё равно пишет сама.
     """
+    fenced = extract_first_code_block(code)
+    if fenced is not None:
+        code = fenced
+    elif path.endswith((".c", ".h")):
+        code = _truncate_trailing_prose(code)
     code = re.sub(r'#include\s+"(?:App|Config|Board|Tests)/([^"]+)"',
                   r'#include "\1"', code)
     if path.endswith(".c"):
